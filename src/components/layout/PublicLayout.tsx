@@ -10,6 +10,7 @@ import { cn } from '../../lib/cn';
 const NAV_LINKS = [
   { label: 'Home', to: '/' },
   { label: 'Features', to: '/#features' },
+  { label: 'Rankings', to: '/#rankings' },
   { label: 'How to Join', to: '/#how-to-join' },
   { label: 'Donation', to: '/donation' },
 ];

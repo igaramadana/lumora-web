@@ -1,17 +1,25 @@
 import { create } from 'zustand';
 import { apiRequest } from '../lib/api';
-import type { DonationVehicle, LandingCmsData, LiveServerStatus } from '../types/lumora';
+import type {
+  DonationVehicle,
+  LandingCmsData,
+  LiveServerStatus,
+  PublicLeaderboardsData,
+} from '../types/lumora';
 
 interface PublicState {
   cms: LandingCmsData | null;
   server: LiveServerStatus | null;
   featuredVehicles: DonationVehicle[];
   vehicles: DonationVehicle[];
+  leaderboards: PublicLeaderboardsData | null;
   paymentInfo: LandingCmsData['donationPayment'] | null;
   loadingLanding: boolean;
   loadingVehicles: boolean;
+  loadingLeaderboards: boolean;
   error: string | null;
   fetchLanding: () => Promise<void>;
+  fetchLeaderboards: () => Promise<void>;
   fetchVehicles: (category?: string, query?: string) => Promise<void>;
 }
 
@@ -20,9 +28,11 @@ export const usePublicStore = create<PublicState>((set) => ({
   server: null,
   featuredVehicles: [],
   vehicles: [],
+  leaderboards: null,
   paymentInfo: null,
   loadingLanding: false,
   loadingVehicles: false,
+  loadingLeaderboards: false,
   error: null,
 
   fetchLanding: async () => {
@@ -42,6 +52,16 @@ export const usePublicStore = create<PublicState>((set) => ({
       });
     } catch (err) {
       set({ error: (err as Error).message, loadingLanding: false });
+    }
+  },
+
+  fetchLeaderboards: async () => {
+    set({ loadingLeaderboards: true });
+    try {
+      const data = await apiRequest<PublicLeaderboardsData>('/api/public/leaderboards?limit=10');
+      set({ leaderboards: data, loadingLeaderboards: false });
+    } catch {
+      set({ loadingLeaderboards: false });
     }
   },
 

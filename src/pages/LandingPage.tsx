@@ -11,6 +11,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { PublicLayout } from '../components/layout/PublicLayout';
+import { CityLeaderboardsSection } from '../components/landing/CityLeaderboardsSection';
 import { SpecularCard } from '../components/ui/Primitives';
 import { usePublicStore } from '../stores/usePublicStore';
 import { formatIdr, VEHICLE_CATEGORY_LABELS } from '../lib/format';
@@ -551,6 +552,9 @@ export function LandingPage() {
             </div>
           </div>
         </section>
+
+        {/* LIVE CITY LEADERBOARDS (PvP Arena & Fishing Masters) */}
+        <CityLeaderboardsSection />
 
         {/* FEATURED VEHICLE DONATION SHOWCASE */}
         <section className="py-20">

@@ -259,3 +259,80 @@ export interface StaffKpiAnalyticsResponse {
   }>;
   recentShifts: StaffShiftRecord[];
 }
+
+export interface PvpLeaderboardEntry {
+  rank: number;
+  name: string;
+  gang: string | null;
+  rating: number;
+  wins: number;
+  losses: number;
+  kills: number;
+  deaths: number;
+  headshots: number;
+  kdRatio: number;
+  winRate: number;
+  bestStreak: number;
+}
+
+export interface FishingLeaderboardEntry {
+  rank: number;
+  playerName: string;
+  level: number;
+  xp: number;
+  totalCatches: number;
+  totalWeightKg: number;
+  speciesCaught: number;
+  recordsHeld: number;
+}
+
+export interface FishingRecordEntry {
+  fishKey: string;
+  fishName: string;
+  playerName: string;
+  weightKg: number;
+  zone: string;
+  caughtAt: string;
+}
+
+export interface PublicLeaderboardsData {
+  pvp: PvpLeaderboardEntry[];
+  fishing: FishingLeaderboardEntry[];
+  fishingRecords: FishingRecordEntry[];
+  totals: {
+    pvpPlayers: number;
+    fishingPlayers: number;
+    speciesRecords: number;
+  };
+  updatedAt: string;
+}
+
+export interface StaffLeaderboardEntry {
+  rank: number;
+  discordId: string;
+  staffName: string;
+  staffRole: StaffRole;
+  isOnShift: boolean;
+  totalShiftHours: number;
+  shiftCount: number;
+  activeDays: number;
+  reportsClaimed: number;
+  reportsResolved: number;
+  avgResolveMinutes: number | null;
+  webRepliesCount: number;
+  kpiScore: number;
+  payrollTier: 'A' | 'B' | 'C';
+}
+
+export interface StaffLeaderboardResponse {
+  periodDays: number;
+  sortBy: 'kpi' | 'hours' | 'reports';
+  summary: {
+    onShiftCount: number;
+    totalTrackedStaff: number;
+    totalShiftHours: number;
+    totalReportsResolved: number;
+    avgKpiScore: number;
+  };
+  entries: StaffLeaderboardEntry[];
+}

@@ -9,6 +9,7 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  Trophy,
   Wifi,
   WifiOff,
   X,
@@ -43,6 +44,7 @@ export function PanelLayout({
 
   const staffNav = [
     { to: '/panel/reports', label: 'Live Report Desk', icon: MessageSquare },
+    { to: '/panel/leaderboard', label: 'Staff Leaderboard', icon: Trophy },
     { to: '/panel/my-shift', label: 'My Shifts & Sessions', icon: Clock },
   ];
 

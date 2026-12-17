@@ -8,6 +8,7 @@ import type { RowDataPacket } from 'mysql2';
 import { getDbPool } from '../db/pool.js';
 import { DEFAULT_LANDING_CMS, type LandingCmsData } from '../db/migrate.js';
 import { fivemBridge } from '../services/fivemBridge.js';
+import { getPublicLeaderboards } from '../services/leaderboards.js';
 import { env } from '../config/env.js';
 
 const router = Router();
@@ -84,6 +85,16 @@ router.get('/landing', async (_req, res) => {
         isFeatured: Boolean(v.is_featured),
       })),
     });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: (err as Error).message });
+  }
+});
+
+router.get('/leaderboards', async (req, res) => {
+  try {
+    const limit = Number(req.query.limit || 10);
+    const data = await getPublicLeaderboards(limit);
+    res.json({ ok: true, ...data });
   } catch (err) {
     res.status(500).json({ ok: false, error: (err as Error).message });
   }

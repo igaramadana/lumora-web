@@ -4,6 +4,7 @@ import type { RowDataPacket } from 'mysql2';
 import { getDbPool } from '../db/pool.js';
 import { requireStaff, requireSuperadmin, type AuthedRequest } from '../middleware/auth.js';
 import { buildStaffKpiAnalytics } from '../services/staffKpi.js';
+import { getStaffLeaderboard } from '../services/leaderboards.js';
 import { fivemBridge } from '../services/fivemBridge.js';
 
 const router = Router();
@@ -81,6 +82,19 @@ router.get('/my-shift', async (req: AuthedRequest, res) => {
         endReason: String(s.end_reason || 'active'),
       })),
     });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: (err as Error).message });
+  }
+});
+
+// All Staff: Staff Leaderboard (no sensitive payroll IDR figures exposed here)
+router.get('/leaderboard', async (req, res) => {
+  try {
+    const daysParam = req.query.days !== undefined ? Number(req.query.days) : 30;
+    const rawSort = String(req.query.sort || 'kpi');
+    const sortBy = rawSort === 'hours' || rawSort === 'reports' ? rawSort : 'kpi';
+    const data = await getStaffLeaderboard(daysParam, sortBy);
+    res.json({ ok: true, ...data });
   } catch (err) {
     res.status(500).json({ ok: false, error: (err as Error).message });
   }
