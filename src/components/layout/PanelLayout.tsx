@@ -35,12 +35,16 @@ export function PanelLayout({
   const { bridgeConnected, playerCount, connectRealtime } = useReportStore();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const isSuperadmin = user?.accessTier === 'superadmin';
+  const isDonationHandler = user?.accessTier === 'donation_handler';
+  const canManageCms = isSuperadmin || isDonationHandler;
+  const canOperateStaff = isSuperadmin || user?.accessTier === 'staff';
+
   useEffect(() => {
+    if (!canOperateStaff) return;
     const disconnect = connectRealtime();
     return disconnect;
-  }, [connectRealtime]);
-
-  const isSuperadmin = user?.accessTier === 'superadmin';
+  }, [canOperateStaff, connectRealtime]);
 
   const staffNav = [
     { to: '/panel/reports', label: 'Live Report Desk', icon: MessageSquare },
@@ -48,10 +52,13 @@ export function PanelLayout({
     { to: '/panel/my-shift', label: 'My Shifts & Sessions', icon: Clock },
   ];
 
-  const superadminNav = [
-    { to: '/panel/admin/staff-kpi', label: 'Staff Monitoring & KPI', icon: BarChart3 },
+  const cmsNav = [
     { to: '/panel/admin/cms', label: 'Landing Page CMS', icon: FileEdit },
     { to: '/panel/admin/donation', label: 'Donation CMS & Orders', icon: Car },
+  ];
+
+  const superadminOnlyNav = [
+    { to: '/panel/admin/staff-kpi', label: 'Staff Monitoring & KPI', icon: BarChart3 },
   ];
 
   const handleLogout = async () => {
@@ -74,7 +81,11 @@ export function PanelLayout({
                 Lumora Portal
               </span>
               <span className="block font-mono text-[11px] text-white/50">
-                {isSuperadmin ? 'Superadmin' : 'Staff Console'}
+                {isSuperadmin
+                  ? 'Superadmin'
+                  : isDonationHandler
+                    ? 'Donation Handler'
+                    : 'Staff Console'}
               </span>
             </div>
           </Link>
@@ -88,58 +99,62 @@ export function PanelLayout({
           </button>
         </div>
 
-        <div className="mt-4 rounded-xl border border-white/10 bg-[#0F0F0F] px-3 py-2.5 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-white/60">FiveM Bridge</span>
-            {bridgeConnected ? (
-              <span className="inline-flex items-center gap-1 font-medium text-emerald-300">
-                <Wifi className="h-3.5 w-3.5" />
-                Live
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 font-medium text-white/50">
-                <WifiOff className="h-3.5 w-3.5" />
-                Offline
-              </span>
-            )}
+        {canOperateStaff ? (
+          <div className="mt-4 rounded-xl border border-white/10 bg-[#0F0F0F] px-3 py-2.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-white/60">FiveM Bridge</span>
+              {bridgeConnected ? (
+                <span className="inline-flex items-center gap-1 font-medium text-emerald-300">
+                  <Wifi className="h-3.5 w-3.5" />
+                  Live
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 font-medium text-white/50">
+                  <WifiOff className="h-3.5 w-3.5" />
+                  Offline
+                </span>
+              )}
+            </div>
+            <p className="mt-1 font-mono text-[11px] tabular-nums text-white/75">
+              {bridgeConnected ? `${playerCount} players online in-game` : 'Direct MySQL fallback active'}
+            </p>
           </div>
-          <p className="mt-1 font-mono text-[11px] tabular-nums text-white/75">
-            {bridgeConnected ? `${playerCount} players online in-game` : 'Direct MySQL fallback active'}
-          </p>
-        </div>
+        ) : null}
 
         <nav aria-label="Staff panel navigation" className="mt-6 space-y-5">
-          <div>
-            <p className="px-2.5 text-[11px] font-semibold text-white/45">Staff Operations</p>
-            <div className="mt-2 space-y-1">
-              {staffNav.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  onClick={() => setSidebarOpen(false)}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
-                      isActive
-                        ? 'border border-violet-400/25 bg-violet-500/15 text-white'
-                        : 'text-white/70 hover:bg-white/6 hover:text-white'
-                    )
-                  }
-                >
-                  <item.icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
-                </NavLink>
-              ))}
+          {canOperateStaff ? (
+            <div>
+              <p className="px-2.5 text-[11px] font-semibold text-white/45">Staff Operations</p>
+              <div className="mt-2 space-y-1">
+                {staffNav.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setSidebarOpen(false)}
+                    className={({ isActive }) =>
+                      cn(
+                        'flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
+                        isActive
+                          ? 'border border-violet-400/25 bg-violet-500/15 text-white'
+                          : 'text-white/70 hover:bg-white/6 hover:text-white'
+                      )
+                    }
+                  >
+                    <item.icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                ))}
+              </div>
             </div>
-          </div>
+          ) : null}
 
-          {isSuperadmin ? (
+          {canManageCms ? (
             <div>
               <p className="px-2.5 text-[11px] font-semibold text-white/45">
-                Superadmin Management
+                {isSuperadmin ? 'Superadmin Management' : 'CMS & Donation Management'}
               </p>
               <div className="mt-2 space-y-1">
-                {superadminNav.map((item) => (
+                {[...(isSuperadmin ? superadminOnlyNav : []), ...cmsNav].map((item) => (
                   <NavLink
                     key={item.to}
                     to={item.to}

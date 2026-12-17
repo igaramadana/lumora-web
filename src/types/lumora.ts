@@ -1,5 +1,11 @@
-export type StaffRole = 'founder' | 'developer' | 'head_admin' | 'admin' | 'helper';
-export type AccessTier = 'superadmin' | 'staff';
+export type StaffRole =
+  | 'founder'
+  | 'developer'
+  | 'head_admin'
+  | 'admin'
+  | 'helper'
+  | 'donation_handler';
+export type AccessTier = 'superadmin' | 'staff' | 'donation_handler';
 
 export interface AuthUser {
   sessionId: number;

@@ -129,7 +129,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
               );
             })}
             <Link
-              to={user ? '/panel/reports' : '/login'}
+              to={user ? '/panel' : '/login'}
               className="text-[15px] font-medium text-violet-300 transition-colors hover:text-violet-200"
             >
               Staff Panel
@@ -139,7 +139,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
             {user ? (
               <Link
-                to="/panel/reports"
+                to="/panel"
                 className="lumora-liquid-button whitespace-nowrap px-3.5 py-2 text-xs sm:px-4 sm:text-sm"
               >
                 <span className="relative z-10 inline-flex items-center gap-2">
@@ -201,7 +201,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                 )
               )}
               <Link
-                to={user ? '/panel/reports' : '/login'}
+                to={user ? '/panel' : '/login'}
                 onClick={() => setMobileOpen(false)}
                 className="rounded-xl px-3 py-2 text-base font-medium text-violet-300 hover:bg-white/5"
               >

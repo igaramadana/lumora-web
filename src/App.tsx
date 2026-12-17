@@ -55,6 +55,25 @@ function RequireStaff({ children }: { children: ReactNode }) {
     );
   }
   if (!user) return <Navigate to="/login" replace />;
+  if (user.accessTier === 'donation_handler') {
+    return <Navigate to="/panel/admin/donation" replace />;
+  }
+  return <>{children}</>;
+}
+
+function RequireCmsAccess({ children }: { children: ReactNode }) {
+  const { user, initialized } = useAuthStore();
+  if (!initialized) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-black text-sm text-white/60">
+        Verifying CMS permissions...
+      </div>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.accessTier !== 'superadmin' && user.accessTier !== 'donation_handler') {
+    return <Navigate to="/panel/reports" replace />;
+  }
   return <>{children}</>;
 }
 
@@ -68,8 +87,27 @@ function RequireSuperadmin({ children }: { children: ReactNode }) {
     );
   }
   if (!user) return <Navigate to="/login" replace />;
+  if (user.accessTier === 'donation_handler') {
+    return <Navigate to="/panel/admin/donation" replace />;
+  }
   if (user.accessTier !== 'superadmin') return <Navigate to="/panel/reports" replace />;
   return <>{children}</>;
+}
+
+function PanelIndexRedirect() {
+  const { user, initialized } = useAuthStore();
+  if (!initialized) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-black text-sm text-white/60">
+        Verifying Discord session...
+      </div>
+    );
+  }
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.accessTier === 'donation_handler') {
+    return <Navigate to="/panel/admin/donation" replace />;
+  }
+  return <Navigate to="/panel/reports" replace />;
 }
 
 export default function App() {
@@ -89,14 +127,7 @@ export default function App() {
             <Route path="/donation" element={<DonationPage />} />
             <Route path="/login" element={<LoginPage />} />
 
-            <Route
-              path="/panel"
-              element={
-                <RequireStaff>
-                  <Navigate to="/panel/reports" replace />
-                </RequireStaff>
-              }
-            />
+            <Route path="/panel" element={<PanelIndexRedirect />} />
             <Route
               path="/panel/reports"
               element={
@@ -133,17 +164,17 @@ export default function App() {
             <Route
               path="/panel/admin/cms"
               element={
-                <RequireSuperadmin>
+                <RequireCmsAccess>
                   <CmsLandingPage />
-                </RequireSuperadmin>
+                </RequireCmsAccess>
               }
             />
             <Route
               path="/panel/admin/donation"
               element={
-                <RequireSuperadmin>
+                <RequireCmsAccess>
                   <DonationAdminPage />
-                </RequireSuperadmin>
+                </RequireCmsAccess>
               }
             />
 

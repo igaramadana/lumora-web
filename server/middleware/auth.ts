@@ -22,9 +22,39 @@ export async function attachSession(req: AuthedRequest, _res: Response, next: Ne
   }
 }
 
+export function requireAuthenticated(req: AuthedRequest, res: Response, next: NextFunction) {
+  if (!req.user) {
+    res.status(401).json({ ok: false, error: 'Discord authentication required.' });
+    return;
+  }
+  next();
+}
+
 export function requireStaff(req: AuthedRequest, res: Response, next: NextFunction) {
   if (!req.user) {
     res.status(401).json({ ok: false, error: 'Discord authentication required.' });
+    return;
+  }
+  if (req.user.accessTier !== 'superadmin' && req.user.accessTier !== 'staff') {
+    res.status(403).json({
+      ok: false,
+      error: 'Staff operations access required (Founder, Developer, Head Admin, Admin, Helper).',
+    });
+    return;
+  }
+  next();
+}
+
+export function requireCmsAccess(req: AuthedRequest, res: Response, next: NextFunction) {
+  if (!req.user) {
+    res.status(401).json({ ok: false, error: 'Discord authentication required.' });
+    return;
+  }
+  if (req.user.accessTier !== 'superadmin' && req.user.accessTier !== 'donation_handler') {
+    res.status(403).json({
+      ok: false,
+      error: 'CMS & Donation access required (Superadmin or Donation Handler).',
+    });
     return;
   }
   next();

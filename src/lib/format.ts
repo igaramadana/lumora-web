@@ -46,6 +46,7 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   head_admin: 'Head Admin',
   admin: 'Admin',
   helper: 'Helper',
+  donation_handler: 'Donation Handler',
 };
 
 export const VEHICLE_CATEGORY_LABELS: Record<string, string> = {

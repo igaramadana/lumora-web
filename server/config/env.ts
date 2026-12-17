@@ -1,7 +1,13 @@
 import 'dotenv/config';
 
-export type StaffRole = 'founder' | 'developer' | 'head_admin' | 'admin' | 'helper';
-export type AccessTier = 'superadmin' | 'staff';
+export type StaffRole =
+  | 'founder'
+  | 'developer'
+  | 'head_admin'
+  | 'admin'
+  | 'helper'
+  | 'donation_handler';
+export type AccessTier = 'superadmin' | 'staff' | 'donation_handler';
 
 export const env = {
   port: Number(process.env.PORT || 8080),
@@ -22,6 +28,7 @@ export const env = {
       head_admin: process.env.DISCORD_ROLE_HEAD_ADMIN || '1551548329425510482',
       admin: process.env.DISCORD_ROLE_ADMIN || '1548998284876718140',
       helper: process.env.DISCORD_ROLE_HELPER || '1549113040035651604',
+      donation_handler: process.env.DISCORD_ROLE_DONATION_HANDLER || '1583076654748532777',
     },
   },
   bridgeSecret: process.env.FIVEM_BRIDGE_SECRET || '',
@@ -34,5 +41,7 @@ export const STAFF_ROLES: readonly StaffRole[] = ['founder', 'developer', 'head_
 
 export function getAccessTier(role: StaffRole | null): AccessTier | null {
   if (!role) return null;
-  return SUPERADMIN_ROLES.includes(role) ? 'superadmin' : 'staff';
+  if (SUPERADMIN_ROLES.includes(role)) return 'superadmin';
+  if (role === 'donation_handler') return 'donation_handler';
+  return 'staff';
 }

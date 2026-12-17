@@ -230,8 +230,8 @@ export async function runMigrations(): Promise<void> {
       \`username\` VARCHAR(80) NOT NULL,
       \`global_name\` VARCHAR(80) DEFAULT NULL,
       \`avatar_url\` VARCHAR(512) DEFAULT NULL,
-      \`staff_role\` ENUM('founder', 'developer', 'head_admin', 'admin', 'helper') NOT NULL,
-      \`access_tier\` ENUM('superadmin', 'staff') NOT NULL,
+      \`staff_role\` ENUM('founder', 'developer', 'head_admin', 'admin', 'helper', 'donation_handler') NOT NULL,
+      \`access_tier\` ENUM('superadmin', 'staff', 'donation_handler') NOT NULL,
       \`user_agent\` VARCHAR(255) DEFAULT NULL,
       \`ip_address\` VARCHAR(64) DEFAULT NULL,
       \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -240,6 +240,10 @@ export async function runMigrations(): Promise<void> {
       INDEX \`idx_session_discord\` (\`discord_id\`),
       INDEX \`idx_session_expires\` (\`expires_at\`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `ALTER TABLE \`lumora_web_sessions\`
+      MODIFY COLUMN \`staff_role\` ENUM('founder', 'developer', 'head_admin', 'admin', 'helper', 'donation_handler') NOT NULL,
+      MODIFY COLUMN \`access_tier\` ENUM('superadmin', 'staff', 'donation_handler') NOT NULL`,
 
     `CREATE TABLE IF NOT EXISTS \`lumora_cms_settings\` (
       \`setting_key\` VARCHAR(64) NOT NULL PRIMARY KEY,

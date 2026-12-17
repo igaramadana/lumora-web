@@ -2,10 +2,10 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { RowDataPacket } from 'mysql2';
 import { getDbPool } from '../db/pool.js';
-import { requireSuperadmin, type AuthedRequest } from '../middleware/auth.js';
+import { requireCmsAccess, type AuthedRequest } from '../middleware/auth.js';
 
 const router = Router();
-router.use(requireSuperadmin);
+router.use(requireCmsAccess);
 
 const vehicleSchema = z.object({
   name: z.string().trim().min(2, 'Vehicle name must be at least 2 characters').max(120),

@@ -6,11 +6,11 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { getDbPool } from '../db/pool.js';
 import { DEFAULT_LANDING_CMS } from '../db/migrate.js';
-import { requireSuperadmin, type AuthedRequest } from '../middleware/auth.js';
+import { requireCmsAccess, type AuthedRequest } from '../middleware/auth.js';
 import { getLandingCms } from './public.js';
 
 const router = Router();
-router.use(requireSuperadmin);
+router.use(requireCmsAccess);
 
 const cmsUploadsDir = path.resolve(process.cwd(), 'uploads', 'media');
 fs.mkdirSync(cmsUploadsDir, { recursive: true });

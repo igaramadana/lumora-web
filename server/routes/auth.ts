@@ -13,7 +13,7 @@ import {
   fetchGuildMember,
   resolveStaffRoleFromRoleIds,
 } from '../services/discordAuth.js';
-import { requireStaff, type AuthedRequest } from '../middleware/auth.js';
+import { requireAuthenticated, type AuthedRequest } from '../middleware/auth.js';
 
 const router = Router();
 const COOKIE_NAME = 'lumora_session';
@@ -85,7 +85,8 @@ router.get('/discord/callback', async (req, res) => {
     });
 
     res.cookie(COOKIE_NAME, rawToken, cookieOptions(14 * 24 * 60 * 60 * 1000));
-    res.redirect(`${env.appUrl}/panel/reports`);
+    const landingPath = staffRole === 'donation_handler' ? '/panel/admin/donation' : '/panel/reports';
+    res.redirect(`${env.appUrl}${landingPath}`);
   } catch (err) {
     console.error('[auth/discord/callback]', err);
     res.redirect(`${env.appUrl}/login?error=oauth_failed`);
@@ -96,7 +97,7 @@ router.get('/discord/callback', async (req, res) => {
 // OR allows role preview in non-production environments when OAuth2 secret is not yet pasted.
 const devLoginSchema = z.object({
   discordId: z.string().regex(/^\d{17,22}$/, 'Discord ID must be 17 to 22 digits').optional(),
-  previewRole: z.enum(['founder', 'developer', 'head_admin', 'admin', 'helper']).optional(),
+  previewRole: z.enum(['founder', 'developer', 'head_admin', 'admin', 'helper', 'donation_handler']).optional(),
   displayName: z.string().min(2).max(60).optional(),
 });
 
@@ -125,7 +126,7 @@ router.post('/dev-login', async (req, res) => {
       if (!staffRole) {
         res.status(403).json({
           ok: false,
-          error: 'This Discord account does not have a Lumora Staff role (Founder, Developer, Head Admin, Admin, or Helper).',
+          error: 'This Discord account does not have an authorized Lumora role (Founder, Developer, Head Admin, Admin, Helper, or Donation Handler).',
         });
         return;
       }
@@ -160,6 +161,7 @@ router.post('/dev-login', async (req, res) => {
       head_admin: { id: '900000000000000003', name: displayName || 'Head Admin (Dev)' },
       admin: { id: '900000000000000004', name: displayName || 'Admin Lumora (Dev)' },
       helper: { id: '900000000000000005', name: displayName || 'Helper Lumora (Dev)' },
+      donation_handler: { id: '900000000000000006', name: displayName || 'Donation Handler (Dev)' },
     };
 
     const selected = roleMap[previewRole];
@@ -193,7 +195,7 @@ router.post('/logout', async (req: AuthedRequest, res) => {
 });
 
 // Multi-device session management: list & revoke active sessions for current user
-router.get('/sessions', requireStaff, async (req: AuthedRequest, res) => {
+router.get('/sessions', requireAuthenticated, async (req: AuthedRequest, res) => {
   const db = getDbPool();
   const [rows] = await db.query<RowDataPacket[]>(
     `SELECT id, user_agent, ip_address, created_at, last_seen_at, expires_at
@@ -217,7 +219,7 @@ router.get('/sessions', requireStaff, async (req: AuthedRequest, res) => {
   });
 });
 
-router.delete('/sessions/:id', requireStaff, async (req: AuthedRequest, res) => {
+router.delete('/sessions/:id', requireAuthenticated, async (req: AuthedRequest, res) => {
   const sessionId = Number(req.params.id);
   if (!Number.isInteger(sessionId) || sessionId <= 0) {
     res.status(400).json({ ok: false, error: 'Invalid session ID.' });

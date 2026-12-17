@@ -14,7 +14,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   invalid_state: 'OAuth2 session expired or state mismatch. Please try signing in again.',
   not_in_guild: 'Your Discord account was not found in the official Lumora Roleplay Discord server.',
   no_staff_role:
-    'Your Discord account does not have a Lumora Staff role (Founder, Developer, Head Admin, Admin, or Helper).',
+    'Your Discord account does not have an authorized Lumora role (Founder, Developer, Head Admin, Admin, Helper, or Donation Handler).',
   oauth_failed: 'Failed to complete Discord authentication. Verify your Redirect URI configuration.',
 };
 
@@ -37,7 +37,9 @@ export function LoginPage() {
 
   useEffect(() => {
     if (user) {
-      navigate('/panel/reports', { replace: true });
+      navigate(user.accessTier === 'donation_handler' ? '/panel/admin/donation' : '/panel/reports', {
+        replace: true,
+      });
     }
   }, [user, navigate]);
 
@@ -66,7 +68,7 @@ export function LoginPage() {
     try {
       await devLogin({ discordId: discordIdInput.trim() });
       pushToast({ tone: 'success', title: 'Signed in via live Discord Guild role verification' });
-      navigate('/panel/reports');
+      navigate('/panel');
     } catch (err) {
       pushToast({ tone: 'error', title: 'Verification failed', description: (err as Error).message });
     } finally {
@@ -79,7 +81,7 @@ export function LoginPage() {
     try {
       await devLogin({ previewRole: role });
       pushToast({ tone: 'info', title: `Signed in with local dev role (${role})` });
-      navigate('/panel/reports');
+      navigate(role === 'donation_handler' ? '/panel/admin/donation' : '/panel/reports');
     } catch (err) {
       pushToast({ tone: 'error', title: 'Sign-in failed', description: (err as Error).message });
     } finally {
@@ -117,6 +119,11 @@ export function LoginPage() {
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-violet-300">Superadmin</span>
                 <span className="text-white/75">Founder, Developer, Head Admin</span>
+              </div>
+              <div className="h-px bg-white/8" />
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-fuchsia-300">Donation Handler</span>
+                <span className="text-white/75">Landing CMS & Vehicle Donation</span>
               </div>
               <div className="h-px bg-white/8" />
               <div className="flex items-center justify-between">
@@ -178,6 +185,7 @@ export function LoginPage() {
                     <option value="head_admin">Superadmin (Head Admin)</option>
                     <option value="admin">Staff (Admin)</option>
                     <option value="helper">Staff (Helper)</option>
+                    <option value="donation_handler">CMS Only (Donation Handler)</option>
                   </select>
                   <LiquidButton
                     type="button"

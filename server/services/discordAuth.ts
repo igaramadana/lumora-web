@@ -22,6 +22,7 @@ const ROLE_PRIORITY: readonly StaffRole[] = [
   'head_admin',
   'admin',
   'helper',
+  'donation_handler',
 ];
 
 export function resolveStaffRoleFromRoleIds(roleIds: string[]): StaffRole | null {

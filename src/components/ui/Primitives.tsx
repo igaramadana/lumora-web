@@ -58,6 +58,7 @@ export function RoleBadge({ role }: { role: StaffRole }) {
     head_admin: 'border-amber-400/35 bg-amber-500/18 text-amber-200',
     admin: 'border-emerald-400/35 bg-emerald-500/18 text-emerald-200',
     helper: 'border-white/20 bg-white/10 text-white/85',
+    donation_handler: 'border-fuchsia-400/35 bg-fuchsia-500/18 text-fuchsia-200',
   };
 
   return (
