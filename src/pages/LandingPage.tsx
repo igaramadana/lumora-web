@@ -636,7 +636,6 @@ export function LandingPage() {
                       ) : (
                         <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-white/35">
                           <Car className="h-10 w-10" />
-                          <span className="font-mono text-xs">{v.spawnCode}</span>
                         </div>
                       )}
                     </div>
@@ -646,7 +645,6 @@ export function LandingPage() {
                           <span className="rounded-full border border-white/12 bg-white/6 px-2.5 py-0.5 text-xs font-medium text-white/80">
                             {VEHICLE_CATEGORY_LABELS[v.category] || v.category}
                           </span>
-                          <span className="font-mono text-xs text-white/50">{v.spawnCode}</span>
                         </div>
                         <h3 className="mt-3 text-lg font-semibold text-white">{v.name}</h3>
                         {v.description ? (

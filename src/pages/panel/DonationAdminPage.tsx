@@ -106,7 +106,7 @@ export function DonationAdminPage() {
     setForm({
       id: v.id,
       name: v.name,
-      spawnCode: v.spawnCode,
+      spawnCode: v.spawnCode || '',
       category: v.category,
       priceIdr: v.priceIdr,
       stock: v.stock === null ? '' : String(v.stock),

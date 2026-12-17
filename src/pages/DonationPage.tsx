@@ -55,7 +55,6 @@ export function DonationPage() {
   const [trackedOrder, setTrackedOrder] = useState<{
     orderCode: string;
     vehicleName: string;
-    spawnCode: string;
     buyerName: string;
     citizenid: string;
     amountIdr: number;
@@ -292,7 +291,7 @@ export function DonationPage() {
                   type="search"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search vehicle or spawn code..."
+                  placeholder="Search vehicle name..."
                   aria-label="Search donation vehicles"
                   className="w-full rounded-full border border-white/12 bg-[#141414] py-2 pr-4 pl-10 text-sm text-white placeholder:text-white/40 focus:border-violet-400/60 focus:outline-none"
                 />
@@ -337,7 +336,6 @@ export function DonationPage() {
                           ) : (
                             <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-white/30">
                               <Car className="h-10 w-10" />
-                              <span className="font-mono text-xs">{v.spawnCode}</span>
                             </div>
                           )}
                           {v.stock !== null ? (
@@ -353,7 +351,6 @@ export function DonationPage() {
                               <span className="rounded-full border border-white/12 bg-white/6 px-2.5 py-0.5 text-xs font-medium text-white/80">
                                 {VEHICLE_CATEGORY_LABELS[v.category] || v.category}
                               </span>
-                              <span className="font-mono text-xs text-white/50">{v.spawnCode}</span>
                             </div>
 
                             <h2 className="mt-3 text-lg font-semibold text-white">{v.name}</h2>
@@ -412,7 +409,8 @@ export function DonationPage() {
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="font-mono text-xs text-violet-300">
-                    {selectedVehicle.spawnCode} · {formatIdr(selectedVehicle.priceIdr)}
+                    {VEHICLE_CATEGORY_LABELS[selectedVehicle.category] || selectedVehicle.category} ·{' '}
+                    {formatIdr(selectedVehicle.priceIdr)}
                   </p>
                   <h2 id="order-modal-title" className="mt-1 text-xl font-semibold text-white">
                     Order {selectedVehicle.name}

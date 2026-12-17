@@ -96,7 +96,7 @@ export interface LiveServerStatus {
 export interface DonationVehicle {
   id: number;
   name: string;
-  spawnCode: string;
+  spawnCode?: string;
   category: 'super' | 'sports' | 'jdm' | 'suv' | 'sedan' | 'motorcycle' | 'exclusive';
   priceIdr: number;
   stock: number | null;

@@ -54,7 +54,7 @@ router.get('/landing', async (_req, res) => {
     const cms = await getLandingCms();
     const db = getDbPool();
     const [featuredVehicles] = await db.query<RowDataPacket[]>(
-      `SELECT id, name, spawn_code, category, price_idr, stock, image_url, description, specs_json, is_featured
+      `SELECT id, name, category, price_idr, stock, image_url, description, specs_json, is_featured
        FROM lumora_donation_vehicles
        WHERE is_active = 1
        ORDER BY is_featured DESC, id DESC
@@ -75,7 +75,6 @@ router.get('/landing', async (_req, res) => {
       featuredVehicles: featuredVehicles.map((v) => ({
         id: Number(v.id),
         name: String(v.name),
-        spawnCode: String(v.spawn_code),
         category: String(v.category),
         priceIdr: Number(v.price_idr),
         stock: v.stock === null ? null : Number(v.stock),
@@ -107,7 +106,7 @@ router.get('/vehicles', async (req, res) => {
     const db = getDbPool();
 
     const [rows] = await db.query<RowDataPacket[]>(
-      `SELECT id, name, spawn_code, category, price_idr, stock, image_url, description, specs_json, is_featured, is_active, created_at
+      `SELECT id, name, category, price_idr, stock, image_url, description, specs_json, is_featured, is_active, created_at
        FROM lumora_donation_vehicles
        WHERE is_active = 1
        ORDER BY is_featured DESC, price_idr ASC`
@@ -117,7 +116,6 @@ router.get('/vehicles', async (req, res) => {
       .map((v) => ({
         id: Number(v.id),
         name: String(v.name),
-        spawnCode: String(v.spawn_code),
         category: String(v.category),
         priceIdr: Number(v.price_idr),
         stock: v.stock === null ? null : Number(v.stock),
@@ -128,7 +126,7 @@ router.get('/vehicles', async (req, res) => {
       }))
       .filter((v) => {
         if (category !== 'all' && v.category !== category) return false;
-        if (search && !`${v.name} ${v.spawnCode} ${v.description}`.toLowerCase().includes(search)) {
+        if (search && !`${v.name} ${v.description}`.toLowerCase().includes(search)) {
           return false;
         }
         return true;
@@ -247,7 +245,7 @@ router.get('/orders/track/:orderCode', async (req, res) => {
 
     const db = getDbPool();
     const [rows] = await db.query<RowDataPacket[]>(
-      `SELECT order_code, vehicle_name, spawn_code, buyer_name, citizenid, amount_idr, payment_method, status, admin_note, created_at, updated_at
+      `SELECT order_code, vehicle_name, buyer_name, citizenid, amount_idr, payment_method, status, admin_note, created_at, updated_at
        FROM lumora_donation_orders
        WHERE order_code = ? LIMIT 1`,
       [code]
@@ -264,7 +262,6 @@ router.get('/orders/track/:orderCode', async (req, res) => {
       order: {
         orderCode: String(row.order_code),
         vehicleName: String(row.vehicle_name),
-        spawnCode: String(row.spawn_code),
         buyerName: String(row.buyer_name),
         citizenid: String(row.citizenid),
         amountIdr: Number(row.amount_idr),
