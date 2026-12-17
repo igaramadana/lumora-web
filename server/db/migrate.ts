@@ -1,0 +1,325 @@
+import type { RowDataPacket } from 'mysql2';
+import { getDbPool } from './pool.js';
+
+export interface LandingCmsData {
+  announcement: {
+    enabled: boolean;
+    text: string;
+    linkLabel: string;
+    linkUrl: string;
+  };
+  hero: {
+    badge: string;
+    headlineAccent: string;
+    headlineRest: string;
+    subtitle: string;
+    primaryCtaLabel: string;
+    primaryCtaUrl: string;
+    secondaryCtaLabel: string;
+    secondaryCtaUrl: string;
+    connectUrl: string;
+    discordUrl: string;
+    maxSlots: number;
+  };
+  ecosystemItems: Array<{ label: string; category: string }>;
+  featuresSection: {
+    title: string;
+    subtitle: string;
+    cards: Array<{
+      id: string;
+      title: string;
+      description: string;
+      tag: string;
+      size: 'large' | 'standard';
+    }>;
+  };
+  workflowSection: {
+    title: string;
+    subtitle: string;
+    steps: Array<{
+      number: string;
+      title: string;
+      description: string;
+    }>;
+  };
+  donationPayment: {
+    bankName: string;
+    accountNumber: string;
+    accountHolder: string;
+    qrisNote: string;
+    qrisImageUrl: string;
+    deliveryNote: string;
+  };
+  bottomCta: {
+    title: string;
+    subtitle: string;
+    buttonLabel: string;
+    buttonUrl: string;
+  };
+  footer: {
+    tagline: string;
+    discordUrl: string;
+    instagramUrl: string;
+    tiktokUrl: string;
+    cfxUrl: string;
+  };
+}
+
+export const DEFAULT_LANDING_CMS: LandingCmsData = {
+  announcement: {
+    enabled: true,
+    text: 'Lumora Roleplay allowlist applications are open through our official Discord community.',
+    linkLabel: 'Join Discord',
+    linkUrl: 'https://discord.gg/lumorarp',
+  },
+  hero: {
+    badge: 'FiveM Roleplay Community · Qbox Framework',
+    headlineAccent: 'Lumora Roleplay',
+    headlineRest: 'Serious storytelling powered by modern server infrastructure.',
+    subtitle:
+      'Built on Qbox architecture with a monitored economy, real-time in-game to web staff report bridge, and a curated roleplay community.',
+    primaryCtaLabel: 'Connect to Server',
+    primaryCtaUrl: 'https://cfx.re/',
+    secondaryCtaLabel: 'Browse Donation Catalog',
+    secondaryCtaUrl: '/donation',
+    connectUrl: 'https://cfx.re/',
+    discordUrl: 'https://discord.gg/lumorarp',
+    maxSlots: 64,
+  },
+  ecosystemItems: [
+    { label: 'Qbox Core', category: 'Framework' },
+    { label: 'ox_inventory', category: 'Inventory' },
+    { label: 'pma-voice', category: 'Voice' },
+    { label: 'Lumora Report v2', category: 'Support' },
+    { label: 'Discord Role Sync', category: 'Auth' },
+    { label: 'Economy Monitor', category: 'Balance' },
+    { label: 'Custom Vehicles', category: 'Catalog' },
+    { label: 'Staff Shift KPI', category: 'Operations' },
+  ],
+  featuresSection: {
+    title: 'Engineered for seamless roleplay and responsive operations',
+    subtitle:
+      'Every core system inside Lumora — from inventory handling and live web-to-game report resolution to economy balance — is crafted to keep stories flowing without friction.',
+    cards: [
+      {
+        id: 'report-bridge',
+        title: 'Live In-Game to Web Staff Report Bridge',
+        description:
+          'Players simply run /report inside the city. Staff can triage, claim, and reply either in-game or directly from the Lumora Web Portal in real time.',
+        tag: 'Real-Time Bridge',
+        size: 'large',
+      },
+      {
+        id: 'economy',
+        title: 'Monitored & Balanced Economy',
+        description:
+          'Cash flow and progression are continuously tracked so both legal careers and criminal arcs remain sustainable long term.',
+        tag: 'Server Balance',
+        size: 'standard',
+      },
+      {
+        id: 'whitelist',
+        title: 'Discord-Verified Allowlist & Roles',
+        description:
+          'Citizen allowlist and staff permissions stay synchronized directly with the official Lumora Discord Guild.',
+        tag: 'Allowlist',
+        size: 'standard',
+      },
+      {
+        id: 'qbox-perf',
+        title: 'Client Optimization & Stable Frame Times',
+        description:
+          'Resources are curated and tuned on Qbox and ox_lib to preserve smooth performance even in high-population zones.',
+        tag: 'Performance',
+        size: 'standard',
+      },
+      {
+        id: 'vehicle-catalog',
+        title: 'Transparent Vehicle Donation Catalog',
+        description:
+          'Every donation vehicle lists its official FiveM spawn code, category, stock availability, and verifiable order tracking code.',
+        tag: 'Donation',
+        size: 'standard',
+      },
+    ],
+  },
+  workflowSection: {
+    title: 'Four steps to enter the city of Lumora',
+    subtitle:
+      'Follow this quick onboarding path to connect your Discord identity and start your character arc.',
+    steps: [
+      {
+        number: '1',
+        title: 'Join Lumora Discord',
+        description:
+          'Enter our official Discord server to review city rules, character guidelines, and live community announcements.',
+      },
+      {
+        number: '2',
+        title: 'Complete Allowlist Verification',
+        description:
+          'Finish citizen verification so your Discord and Steam/FiveM identifiers sync automatically with the server.',
+      },
+      {
+        number: '3',
+        title: 'Connect via FiveM',
+        description:
+          'Search for "Lumora Roleplay" in the Cfx.re server list or launch directly using the Connect button above.',
+      },
+      {
+        number: '4',
+        title: 'Build Your Story & Use /report',
+        description:
+          'Create lasting storylines in the city. If you ever need technical assistance, type /report to reach our staff team.',
+      },
+    ],
+  },
+  donationPayment: {
+    bankName: 'Lumora Bank Transfer / QRIS',
+    accountNumber: 'Contact Founder or Head Admin for the active account number',
+    accountHolder: 'Lumora Roleplay Management',
+    qrisNote:
+      'Include your generated order code in the transfer note and upload your payment receipt for Superadmin verification.',
+    qrisImageUrl: '',
+    deliveryNote:
+      'Vehicles are delivered to your character garage via CitizenID once verified by a Superadmin.',
+  },
+  bottomCta: {
+    title: 'Ready to start your next chapter in Lumora Roleplay?',
+    subtitle:
+      'Join the official Discord community or explore our vehicle donation catalog to help support server operations.',
+    buttonLabel: 'Join Official Discord',
+    buttonUrl: 'https://discord.gg/lumorarp',
+  },
+  footer: {
+    tagline: "Let's make a better roleplay community together.",
+    discordUrl: 'https://discord.gg/lumorarp',
+    instagramUrl: '',
+    tiktokUrl: '',
+    cfxUrl: 'https://cfx.re/',
+  },
+};
+
+export async function runMigrations(): Promise<void> {
+  const db = getDbPool();
+
+  const statements: string[] = [
+    `CREATE TABLE IF NOT EXISTS \`lumora_staff_shifts\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`discord_id\` VARCHAR(64) NOT NULL,
+      \`staff_name\` VARCHAR(64) NOT NULL,
+      \`staff_role\` ENUM('founder', 'developer', 'head_admin', 'admin', 'helper') NOT NULL,
+      \`citizenid\` VARCHAR(60) DEFAULT NULL,
+      \`server_id\` INT DEFAULT NULL,
+      \`clock_in_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      \`clock_out_at\` TIMESTAMP NULL DEFAULT NULL,
+      \`duration_sec\` INT UNSIGNED DEFAULT 0,
+      \`end_reason\` ENUM('active', 'manual', 'server_left') DEFAULT 'active',
+      INDEX \`idx_staff_discord\` (\`discord_id\`),
+      INDEX \`idx_staff_clock_in\` (\`clock_in_at\`),
+      INDEX \`idx_staff_active\` (\`clock_out_at\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `ALTER TABLE \`lumora_staff_shifts\`
+      MODIFY COLUMN \`staff_role\` ENUM('founder', 'developer', 'head_admin', 'admin', 'helper') NOT NULL`,
+
+    `CREATE TABLE IF NOT EXISTS \`lumora_web_sessions\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`token_hash\` CHAR(64) NOT NULL UNIQUE,
+      \`discord_id\` VARCHAR(64) NOT NULL,
+      \`username\` VARCHAR(80) NOT NULL,
+      \`global_name\` VARCHAR(80) DEFAULT NULL,
+      \`avatar_url\` VARCHAR(512) DEFAULT NULL,
+      \`staff_role\` ENUM('founder', 'developer', 'head_admin', 'admin', 'helper') NOT NULL,
+      \`access_tier\` ENUM('superadmin', 'staff') NOT NULL,
+      \`user_agent\` VARCHAR(255) DEFAULT NULL,
+      \`ip_address\` VARCHAR(64) DEFAULT NULL,
+      \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      \`last_seen_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      \`expires_at\` TIMESTAMP NOT NULL,
+      INDEX \`idx_session_discord\` (\`discord_id\`),
+      INDEX \`idx_session_expires\` (\`expires_at\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS \`lumora_cms_settings\` (
+      \`setting_key\` VARCHAR(64) NOT NULL PRIMARY KEY,
+      \`value_json\` LONGTEXT NOT NULL,
+      \`updated_by\` VARCHAR(80) DEFAULT NULL,
+      \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS \`lumora_donation_vehicles\` (
+      \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+      \`name\` VARCHAR(120) NOT NULL,
+      \`spawn_code\` VARCHAR(64) NOT NULL,
+      \`category\` ENUM('super', 'sports', 'jdm', 'suv', 'sedan', 'motorcycle', 'exclusive') NOT NULL DEFAULT 'sports',
+      \`price_idr\` INT UNSIGNED NOT NULL DEFAULT 0,
+      \`stock\` INT DEFAULT NULL,
+      \`image_url\` VARCHAR(512) DEFAULT NULL,
+      \`description\` TEXT DEFAULT NULL,
+      \`specs_json\` TEXT DEFAULT NULL,
+      \`is_featured\` TINYINT(1) NOT NULL DEFAULT 0,
+      \`is_active\` TINYINT(1) NOT NULL DEFAULT 1,
+      \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX \`idx_vehicle_cat\` (\`category\`),
+      INDEX \`idx_vehicle_active\` (\`is_active\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS \`lumora_donation_orders\` (
+      \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+      \`order_code\` VARCHAR(32) NOT NULL UNIQUE,
+      \`vehicle_id\` INT NOT NULL,
+      \`vehicle_name\` VARCHAR(120) NOT NULL,
+      \`spawn_code\` VARCHAR(64) NOT NULL,
+      \`buyer_name\` VARCHAR(80) NOT NULL,
+      \`buyer_discord\` VARCHAR(80) NOT NULL,
+      \`citizenid\` VARCHAR(60) NOT NULL,
+      \`amount_idr\` INT UNSIGNED NOT NULL,
+      \`payment_method\` VARCHAR(64) NOT NULL DEFAULT 'Transfer Manual',
+      \`proof_url\` VARCHAR(512) DEFAULT NULL,
+      \`buyer_note\` TEXT DEFAULT NULL,
+      \`status\` ENUM('pending', 'verified', 'delivered', 'rejected') NOT NULL DEFAULT 'pending',
+      \`admin_note\` TEXT DEFAULT NULL,
+      \`reviewed_by\` VARCHAR(80) DEFAULT NULL,
+      \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX \`idx_order_status\` (\`status\`),
+      INDEX \`idx_order_created\` (\`created_at\`),
+      FOREIGN KEY (\`vehicle_id\`) REFERENCES \`lumora_donation_vehicles\`(\`id\`) ON DELETE RESTRICT
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS \`lumora_kpi_config\` (
+      \`id\` TINYINT NOT NULL PRIMARY KEY DEFAULT 1,
+      \`target_weekly_hours\` DECIMAL(6,2) NOT NULL DEFAULT 14.00,
+      \`target_weekly_reports\` INT UNSIGNED NOT NULL DEFAULT 15,
+      \`weight_hours\` TINYINT UNSIGNED NOT NULL DEFAULT 50,
+      \`weight_reports\` TINYINT UNSIGNED NOT NULL DEFAULT 35,
+      \`weight_consistency\` TINYINT UNSIGNED NOT NULL DEFAULT 15,
+      \`tier_a_min_score\` TINYINT UNSIGNED NOT NULL DEFAULT 85,
+      \`tier_b_min_score\` TINYINT UNSIGNED NOT NULL DEFAULT 65,
+      \`base_payroll_idr\` INT UNSIGNED NOT NULL DEFAULT 0,
+      \`updated_by\` VARCHAR(80) DEFAULT NULL,
+      \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+  ];
+
+  for (const sql of statements) {
+    await db.query(sql);
+  }
+
+  // Seed default CMS landing settings if absent
+  const [cmsRows] = await db.query<RowDataPacket[]>(
+    'SELECT setting_key FROM lumora_cms_settings WHERE setting_key = ?',
+    ['landing']
+  );
+  if (cmsRows.length === 0) {
+    await db.query(
+      'INSERT INTO lumora_cms_settings (setting_key, value_json, updated_by) VALUES (?, ?, ?)',
+      ['landing', JSON.stringify(DEFAULT_LANDING_CMS), 'system']
+    );
+  }
+
+  // Seed default KPI config row if absent
+  await db.query('INSERT IGNORE INTO lumora_kpi_config (id) VALUES (1)');
+}
