@@ -86,6 +86,14 @@ async function bootstrap() {
     console.log(`[lumora-api] Listening on http://0.0.0.0:${env.port}`);
     console.log(`[lumora-api] FiveM WebSocket Bridge ready at /ws/fivem`);
   });
+
+  const gracefulExit = () => {
+    fivemBridge.shutdown();
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 2500).unref();
+  };
+  process.on('SIGTERM', gracefulExit);
+  process.on('SIGINT', gracefulExit);
 }
 
 bootstrap().catch((err) => {

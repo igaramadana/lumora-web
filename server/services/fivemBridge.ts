@@ -31,6 +31,7 @@ class FiveMBridgeHub {
   private fivemWss = new WebSocketServer({ noServer: true });
   private panelWss = new WebSocketServer({ noServer: true });
   private fivemSocket: WebSocket | null = null;
+  private fivemPingTimer: NodeJS.Timeout | null = null;
   private panelClients = new Set<WebSocket>();
   private pendingCommands = new Map<string, PendingCommand>();
 
@@ -43,18 +44,20 @@ class FiveMBridgeHub {
   constructor() {
     this.fivemWss.on('connection', (socket) => {
       if (this.fivemSocket && this.fivemSocket.readyState === WebSocket.OPEN) {
-        this.fivemSocket.close();
+        this.fivemSocket.close(1000, 'replaced');
       }
       this.fivemSocket = socket;
       this.connected = true;
+      this.startFiveMPing(socket);
       this.broadcastPanel('bridge:status', this.getStatus());
 
       socket.on('message', (raw) => {
-        this.handleFiveMMessage(String(raw));
+        this.handleFiveMMessage(String(raw), socket);
       });
 
       socket.on('close', () => {
         if (this.fivemSocket === socket) {
+          this.stopFiveMPing();
           this.fivemSocket = null;
           this.connected = false;
           this.playerCount = 0;
@@ -146,7 +149,47 @@ class FiveMBridgeHub {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   }
 
-  private handleFiveMMessage(raw: string) {
+  private startFiveMPing(socket: WebSocket) {
+    this.stopFiveMPing();
+    this.fivemPingTimer = setInterval(() => {
+      if (this.fivemSocket !== socket || socket.readyState !== WebSocket.OPEN) {
+        this.stopFiveMPing();
+        return;
+      }
+      try {
+        socket.ping();
+      } catch {
+        socket.terminate();
+      }
+    }, 20_000);
+  }
+
+  private stopFiveMPing() {
+    if (this.fivemPingTimer) {
+      clearInterval(this.fivemPingTimer);
+      this.fivemPingTimer = null;
+    }
+  }
+
+  public shutdown() {
+    this.stopFiveMPing();
+    if (this.fivemSocket && this.fivemSocket.readyState === WebSocket.OPEN) {
+      try {
+        this.fivemSocket.close(1001, 'server_restarting');
+      } catch {
+        this.fivemSocket.terminate();
+      }
+    }
+    for (const client of this.panelClients) {
+      try {
+        client.close(1001, 'server_restarting');
+      } catch {
+        client.terminate();
+      }
+    }
+  }
+
+  private handleFiveMMessage(raw: string, socket: WebSocket) {
     try {
       const envelope = JSON.parse(raw) as { event?: string; data?: Record<string, unknown> };
       const event = envelope.event;
@@ -155,6 +198,9 @@ class FiveMBridgeHub {
 
       if (event === 'server:hello') {
         this.resourceVersion = String(data.version || '2.1.0');
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ event: 'bridge:ack', ts: Date.now() }));
+        }
         this.broadcastPanel('bridge:status', this.getStatus());
         return;
       }
@@ -165,6 +211,9 @@ class FiveMBridgeHub {
         this.onlinePlayers = Array.isArray(data.players)
           ? (data.players as OnlinePlayerSnapshot[])
           : [];
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ event: 'bridge:ack', ts: Date.now() }));
+        }
         this.broadcastPanel('bridge:status', this.getStatus());
         void this.syncHeartbeatStaffShifts(this.onlinePlayers);
         return;
