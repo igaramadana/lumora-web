@@ -49,7 +49,10 @@ export interface PublicLeaderboardsPayload {
   updatedAt: string;
 }
 
-let cachedPublicLeaderboards: { data: PublicLeaderboardsPayload; expiresAt: number } | null = null;
+const cachedPublicLeaderboards = new Map<
+  number,
+  { data: PublicLeaderboardsPayload; expiresAt: number }
+>();
 const CACHE_TTL_MS = 30_000;
 
 function formatSnakeLabel(raw: string): string {
@@ -60,14 +63,11 @@ function formatSnakeLabel(raw: string): string {
     .join(' ');
 }
 
-export async function getPublicLeaderboards(limit = 10): Promise<PublicLeaderboardsPayload> {
-  const safeLimit = Math.min(25, Math.max(3, Math.floor(limit || 10)));
-  if (
-    cachedPublicLeaderboards &&
-    cachedPublicLeaderboards.expiresAt > Date.now() &&
-    safeLimit === 10
-  ) {
-    return cachedPublicLeaderboards.data;
+export async function getPublicLeaderboards(limit = 25): Promise<PublicLeaderboardsPayload> {
+  const safeLimit = Math.min(50, Math.max(3, Math.floor(limit || 25)));
+  const cached = cachedPublicLeaderboards.get(safeLimit);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
   }
 
   const db = getDbPool();
@@ -201,9 +201,10 @@ export async function getPublicLeaderboards(limit = 10): Promise<PublicLeaderboa
     updatedAt: new Date().toISOString(),
   };
 
-  if (safeLimit === 10) {
-    cachedPublicLeaderboards = { data: payload, expiresAt: Date.now() + CACHE_TTL_MS };
-  }
+  cachedPublicLeaderboards.set(safeLimit, {
+    data: payload,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  });
 
   return payload;
 }

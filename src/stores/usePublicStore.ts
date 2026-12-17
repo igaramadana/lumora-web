@@ -58,7 +58,7 @@ export const usePublicStore = create<PublicState>((set) => ({
   fetchLeaderboards: async () => {
     set({ loadingLeaderboards: true });
     try {
-      const data = await apiRequest<PublicLeaderboardsData>('/api/public/leaderboards?limit=10');
+      const data = await apiRequest<PublicLeaderboardsData>('/api/public/leaderboards?limit=25');
       set({ leaderboards: data, loadingLeaderboards: false });
     } catch {
       set({ loadingLeaderboards: false });

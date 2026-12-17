@@ -8,6 +8,9 @@ import { LandingPage } from './pages/LandingPage';
 const DonationPage = lazy(() =>
   import('./pages/DonationPage').then((m) => ({ default: m.DonationPage }))
 );
+const LeaderboardPage = lazy(() =>
+  import('./pages/LeaderboardPage').then((m) => ({ default: m.LeaderboardPage }))
+);
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
 );
@@ -82,6 +85,7 @@ export default function App() {
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route path="/" element={<LandingPage />} />
+            <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route path="/donation" element={<DonationPage />} />
             <Route path="/login" element={<LoginPage />} />
 

@@ -92,7 +92,7 @@ router.get('/landing', async (_req, res) => {
 
 router.get('/leaderboards', async (req, res) => {
   try {
-    const limit = Number(req.query.limit || 10);
+    const limit = Number(req.query.limit || 25);
     const data = await getPublicLeaderboards(limit);
     res.json({ ok: true, ...data });
   } catch (err) {

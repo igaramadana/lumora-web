@@ -3,15 +3,17 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Car,
+  Crosshair,
+  Fish,
   MessageSquare,
   Radio,
   Shield,
+  Trophy,
   Users,
   Wifi,
   WifiOff,
 } from 'lucide-react';
 import { PublicLayout } from '../components/layout/PublicLayout';
-import { CityLeaderboardsSection } from '../components/landing/CityLeaderboardsSection';
 import { SpecularCard } from '../components/ui/Primitives';
 import { usePublicStore } from '../stores/usePublicStore';
 import { formatIdr, VEHICLE_CATEGORY_LABELS } from '../lib/format';
@@ -553,8 +555,48 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* LIVE CITY LEADERBOARDS (PvP Arena & Fishing Masters) */}
-        <CityLeaderboardsSection />
+        {/* COMPACT LEADERBOARD TEASER -> /leaderboard */}
+        <section className="py-12">
+          <div className="container-wrap">
+            <SpecularCard className="section-heading-reveal p-6 lg:p-8">
+              <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+                <div className="max-w-xl">
+                  <div className="inline-flex items-center gap-2 font-mono text-xs font-medium text-violet-300">
+                    <Trophy className="h-3.5 w-3.5" />
+                    <span>Live City Standings</span>
+                  </div>
+                  <h2 className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-white lg:text-3xl">
+                    PvP Arena Rankings & Fishing Masters
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-white/68">
+                    Inspect the Top 25 fighters, crew standings, Fishdex collectors, and heaviest catch trophy records synced directly from the live server.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link
+                    to="/leaderboard?tab=pvp"
+                    className="lumora-liquid-button px-5 py-2.5 text-sm"
+                  >
+                    <span className="relative z-10 inline-flex items-center gap-2">
+                      <Crosshair className="h-4 w-4" />
+                      PvP Arena
+                    </span>
+                  </Link>
+                  <Link
+                    to="/leaderboard?tab=fishing"
+                    className="glass-action px-5 py-2.5 text-sm font-medium"
+                  >
+                    <span className="relative z-10 inline-flex items-center gap-2">
+                      <Fish className="h-4 w-4 text-violet-300" />
+                      Fishing Masters
+                    </span>
+                  </Link>
+                </div>
+              </div>
+            </SpecularCard>
+          </div>
+        </section>
 
         {/* FEATURED VEHICLE DONATION SHOWCASE */}
         <section className="py-20">

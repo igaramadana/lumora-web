@@ -10,7 +10,7 @@ import { cn } from '../../lib/cn';
 const NAV_LINKS = [
   { label: 'Home', to: '/' },
   { label: 'Features', to: '/#features' },
-  { label: 'Rankings', to: '/#rankings' },
+  { label: 'Leaderboard', to: '/leaderboard' },
   { label: 'How to Join', to: '/#how-to-join' },
   { label: 'Donation', to: '/donation' },
 ];
@@ -243,6 +243,11 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                   <li>
                     <Link to="/" className="hover:text-white transition-colors">
                       Home
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/leaderboard" className="hover:text-white transition-colors">
+                      City Leaderboards
                     </Link>
                   </li>
                   <li>
