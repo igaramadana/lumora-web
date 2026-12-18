@@ -344,6 +344,55 @@ export async function runMigrations(): Promise<void> {
       INDEX \`idx_patch_status_pub\` (\`status\`, \`published_at\`),
       INDEX \`idx_patch_category\` (\`category\`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS \`lumora_dev_requests\` (
+      \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+      \`request_type\` ENUM('feature', 'bug_fix') NOT NULL DEFAULT 'feature',
+      \`title\` VARCHAR(160) NOT NULL,
+      \`area\` VARCHAR(64) NOT NULL DEFAULT 'General',
+      \`priority\` ENUM('low', 'medium', 'high', 'urgent') NOT NULL DEFAULT 'medium',
+      \`description\` TEXT NOT NULL,
+      \`reason\` TEXT NOT NULL,
+      \`preview_url\` VARCHAR(512) DEFAULT NULL,
+      \`attachment_url\` VARCHAR(512) DEFAULT NULL,
+      \`status\` ENUM('pending', 'approved', 'declined') NOT NULL DEFAULT 'pending',
+      \`decision_note\` TEXT DEFAULT NULL,
+      \`requester_discord_id\` VARCHAR(64) NOT NULL,
+      \`requester_name\` VARCHAR(80) NOT NULL,
+      \`requester_role\` VARCHAR(32) NOT NULL,
+      \`reviewed_by\` VARCHAR(80) DEFAULT NULL,
+      \`reviewed_at\` TIMESTAMP NULL DEFAULT NULL,
+      \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX \`idx_devreq_status\` (\`status\`, \`created_at\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS \`lumora_dev_tasks\` (
+      \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+      \`request_id\` INT DEFAULT NULL,
+      \`title\` VARCHAR(160) NOT NULL,
+      \`task_type\` ENUM('feature', 'bug_fix', 'improvement', 'infra') NOT NULL DEFAULT 'feature',
+      \`area\` VARCHAR(64) NOT NULL DEFAULT 'General',
+      \`status\` ENUM('backlog', 'todo', 'in_progress', 'testing', 'done') NOT NULL DEFAULT 'todo',
+      \`priority\` ENUM('low', 'medium', 'high', 'urgent') NOT NULL DEFAULT 'medium',
+      \`target_version\` VARCHAR(32) DEFAULT NULL,
+      \`assignee_name\` VARCHAR(80) DEFAULT NULL,
+      \`due_date\` DATE DEFAULT NULL,
+      \`notes\` LONGTEXT DEFAULT NULL,
+      \`reason\` TEXT DEFAULT NULL,
+      \`checklist_json\` LONGTEXT NOT NULL,
+      \`preview_url\` VARCHAR(512) DEFAULT NULL,
+      \`attachment_url\` VARCHAR(512) DEFAULT NULL,
+      \`created_by\` VARCHAR(80) NOT NULL,
+      \`updated_by\` VARCHAR(80) DEFAULT NULL,
+      \`position\` INT NOT NULL DEFAULT 0,
+      \`completed_at\` TIMESTAMP NULL DEFAULT NULL,
+      \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX \`idx_devtask_status\` (\`status\`, \`position\`),
+      INDEX \`idx_devtask_req\` (\`request_id\`),
+      FOREIGN KEY (\`request_id\`) REFERENCES \`lumora_dev_requests\`(\`id\`) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   ];
 
   for (const sql of statements) {

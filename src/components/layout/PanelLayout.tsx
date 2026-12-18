@@ -6,6 +6,7 @@ import {
   Clock,
   ExternalLink,
   FileEdit,
+  KanbanSquare,
   LogOut,
   Menu,
   MessageSquare,
@@ -49,6 +50,7 @@ export function PanelLayout({
 
   const staffNav = [
     { to: '/panel/reports', label: 'Live Report Desk', icon: MessageSquare },
+    { to: '/panel/dev-workspace', label: 'Dev Board & Requests', icon: KanbanSquare },
     { to: '/panel/leaderboard', label: 'Staff Leaderboard', icon: Trophy },
     { to: '/panel/my-shift', label: 'My Shifts & Sessions', icon: Clock },
   ];

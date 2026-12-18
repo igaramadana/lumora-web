@@ -26,6 +26,9 @@ const MyShiftPage = lazy(() =>
 const StaffLeaderboardPage = lazy(() =>
   import('./pages/panel/StaffLeaderboardPage').then((m) => ({ default: m.StaffLeaderboardPage }))
 );
+const DevWorkspacePage = lazy(() =>
+  import('./pages/panel/DevWorkspacePage').then((m) => ({ default: m.DevWorkspacePage }))
+);
 const StaffKpiPage = lazy(() =>
   import('./pages/panel/StaffKpiPage').then((m) => ({ default: m.StaffKpiPage }))
 );
@@ -140,6 +143,14 @@ export default function App() {
               element={
                 <RequireStaff>
                   <ReportsDeskPage />
+                </RequireStaff>
+              }
+            />
+            <Route
+              path="/panel/dev-workspace"
+              element={
+                <RequireStaff>
+                  <DevWorkspacePage />
                 </RequireStaff>
               }
             />

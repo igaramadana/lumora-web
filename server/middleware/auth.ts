@@ -74,3 +74,18 @@ export function requireSuperadmin(req: AuthedRequest, res: Response, next: NextF
   }
   next();
 }
+
+export function requireDevOrFounder(req: AuthedRequest, res: Response, next: NextFunction) {
+  if (!req.user) {
+    res.status(401).json({ ok: false, error: 'Discord authentication required.' });
+    return;
+  }
+  if (req.user.staffRole !== 'developer' && req.user.staffRole !== 'founder') {
+    res.status(403).json({
+      ok: false,
+      error: 'Developer or Founder role required to edit the Dev Board.',
+    });
+    return;
+  }
+  next();
+}

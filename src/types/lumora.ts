@@ -404,3 +404,75 @@ export interface PublicPatchNotesResponse {
   latestPublishedAt: string | null;
   categoryCounts: Record<string, number>;
 }
+
+export type DevTaskStatus = 'backlog' | 'todo' | 'in_progress' | 'testing' | 'done';
+export type DevTaskType = 'feature' | 'bug_fix' | 'improvement' | 'infra';
+export type DevPriority = 'low' | 'medium' | 'high' | 'urgent';
+export type DevRequestType = 'feature' | 'bug_fix';
+export type DevRequestStatus = 'pending' | 'approved' | 'declined';
+
+export interface DevChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+export interface DevTaskItem {
+  id: number;
+  requestId: number | null;
+  title: string;
+  taskType: DevTaskType;
+  area: string;
+  status: DevTaskStatus;
+  priority: DevPriority;
+  targetVersion: string | null;
+  assigneeName: string | null;
+  dueDate: string | null;
+  notes: string;
+  reason: string;
+  checklist: DevChecklistItem[];
+  previewUrl: string | null;
+  attachmentUrl: string | null;
+  createdBy: string;
+  updatedBy: string | null;
+  position: number;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DevRequestItem {
+  id: number;
+  requestType: DevRequestType;
+  title: string;
+  area: string;
+  priority: DevPriority;
+  description: string;
+  reason: string;
+  previewUrl: string | null;
+  attachmentUrl: string | null;
+  status: DevRequestStatus;
+  decisionNote: string | null;
+  requesterDiscordId: string;
+  requesterName: string;
+  requesterRole: StaffRole;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  linkedTaskId: number | null;
+  linkedTaskStatus: DevTaskStatus | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DevWorkspaceResponse {
+  canEditBoard: boolean;
+  tasks: DevTaskItem[];
+  requests: DevRequestItem[];
+  summary: {
+    totalTasks: number;
+    activeTasks: number;
+    completedTasks: number;
+    pendingRequests: number;
+    totalRequests: number;
+  };
+}

@@ -86,7 +86,9 @@ export function StatusBadge({
     | 'rejected'
     | 'active'
     | 'published'
-    | 'draft';
+    | 'draft'
+    | 'approved'
+    | 'declined';
 }) {
   const map: Record<string, { label: string; cls: string }> = {
     open: { label: 'Open', cls: 'border-sky-400/30 bg-sky-500/15 text-sky-300' },
@@ -99,6 +101,8 @@ export function StatusBadge({
     active: { label: 'On Shift', cls: 'border-emerald-400/35 bg-emerald-500/18 text-emerald-300' },
     published: { label: 'Published', cls: 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300' },
     draft: { label: 'Draft', cls: 'border-amber-400/30 bg-amber-500/15 text-amber-300' },
+    approved: { label: 'Approved', cls: 'border-emerald-400/30 bg-emerald-500/15 text-emerald-300' },
+    declined: { label: 'Declined', cls: 'border-rose-400/30 bg-rose-500/15 text-rose-300' },
   };
   const info = map[status] || { label: status, cls: 'border-white/15 bg-white/10 text-white/80' };
 
