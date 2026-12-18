@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+} from 'react';
 import {
   ArrowUpRight,
   Bug,
   CheckCircle2,
   CheckSquare,
   Columns3,
+  GripVertical,
   ImagePlus,
   Inbox,
   Lightbulb,
@@ -95,11 +104,14 @@ export function DevWorkspacePage() {
   const [taskTypeFilter, setTaskTypeFilter] = useState<'all' | DevTaskType>('all');
   const [taskPriorityFilter, setTaskPriorityFilter] = useState<'all' | DevPriority>('all');
 
-  // Task detail drawer state
+  // Task detail drawer & drag-and-drop state
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
   const [creatingTask, setCreatingTask] = useState(false);
   const [movingTaskId, setMovingTaskId] = useState<number | null>(null);
+  const [dragTaskId, setDragTaskId] = useState<number | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<DevTaskStatus | null>(null);
+  const [dragOverTaskId, setDragOverTaskId] = useState<number | null>(null);
 
   // Requests filters & form state
   const [reqStatusFilter, setReqStatusFilter] = useState<'all' | DevRequestStatus>('all');
@@ -242,6 +254,148 @@ export function DevWorkspacePage() {
       });
     } finally {
       setMovingTaskId(null);
+    }
+  };
+
+  const resetDragState = () => {
+    setDragTaskId(null);
+    setDragOverColumn(null);
+    setDragOverTaskId(null);
+  };
+
+  const handleCardDragStart = (e: DragEvent<HTMLElement>, taskId: number) => {
+    if (!canEditBoard) return;
+    setDragTaskId(taskId);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(taskId));
+  };
+
+  const handleColumnDragOver = (e: DragEvent<HTMLElement>, colStatus: DevTaskStatus) => {
+    if (!canEditBoard || dragTaskId === null) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverColumn !== colStatus) {
+      setDragOverColumn(colStatus);
+    }
+  };
+
+  const handleColumnDragLeave = (e: DragEvent<HTMLElement>, colStatus: DevTaskStatus) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      if (dragOverColumn === colStatus) {
+        setDragOverColumn(null);
+        setDragOverTaskId(null);
+      }
+    }
+  };
+
+  const handleCardDragOver = (
+    e: DragEvent<HTMLElement>,
+    colStatus: DevTaskStatus,
+    targetTaskId: number
+  ) => {
+    if (!canEditBoard || dragTaskId === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverColumn !== colStatus) setDragOverColumn(colStatus);
+    if (dragOverTaskId !== targetTaskId) setDragOverTaskId(targetTaskId);
+  };
+
+  const handleDropToColumn = async (
+    e: DragEvent<HTMLElement>,
+    targetStatus: DevTaskStatus,
+    beforeTaskId?: number | null
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!canEditBoard || !data) {
+      resetDragState();
+      return;
+    }
+
+    const rawId = dragTaskId ?? Number(e.dataTransfer.getData('text/plain'));
+    const draggedTask = data.tasks.find((t) => t.id === rawId);
+    resetDragState();
+
+    if (!draggedTask) return;
+
+    const targetColTasks = data.tasks.filter(
+      (t) => t.status === targetStatus && t.id !== draggedTask.id
+    );
+
+    let insertIdx = targetColTasks.length;
+    if (beforeTaskId && beforeTaskId !== draggedTask.id) {
+      const idx = targetColTasks.findIndex((t) => t.id === beforeTaskId);
+      if (idx !== -1) insertIdx = idx;
+    }
+
+    const nextColList = [...targetColTasks];
+    const movedTask: DevTaskItem = {
+      ...draggedTask,
+      status: targetStatus,
+      completedAt:
+        targetStatus === 'done'
+          ? draggedTask.completedAt || new Date().toISOString()
+          : null,
+    };
+    nextColList.splice(insertIdx, 0, movedTask);
+
+    const positionMap = new Map<number, number>();
+    nextColList.forEach((t, idx) => positionMap.set(t.id, idx + 1));
+
+    const prevSnapshot = data;
+    const nextTasks = data.tasks
+      .map((t) => {
+        if (t.id === draggedTask.id) {
+          return { ...movedTask, position: positionMap.get(t.id) ?? 1 };
+        }
+        if (positionMap.has(t.id)) {
+          return { ...t, position: positionMap.get(t.id)! };
+        }
+        return t;
+      })
+      .sort((a, b) => a.position - b.position);
+
+    const statusChanged = draggedTask.status !== targetStatus;
+
+    // Optimistic Notion-style instant drop
+    setData({
+      ...data,
+      tasks: nextTasks,
+      requests: data.requests.map((r) =>
+        r.linkedTaskId === draggedTask.id ? { ...r, linkedTaskStatus: targetStatus } : r
+      ),
+      summary: {
+        ...data.summary,
+        activeTasks: nextTasks.filter(
+          (t) => t.status === 'in_progress' || t.status === 'testing'
+        ).length,
+        completedTasks: nextTasks.filter((t) => t.status === 'done').length,
+      },
+    });
+
+    try {
+      await apiRequest('/api/dev-workspace/tasks/reorder', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          taskId: draggedTask.id,
+          targetStatus,
+          orderedIds: nextColList.map((t) => t.id),
+        }),
+      });
+      if (statusChanged) {
+        pushToast({
+          tone: 'success',
+          title: `Moved to ${DEV_STATUS_META[targetStatus].label}`,
+        });
+      }
+    } catch (err) {
+      setData(prevSnapshot);
+      pushToast({
+        tone: 'error',
+        title: 'Could not save new card position',
+        description: (err as Error).message,
+      });
     }
   };
 
@@ -635,150 +789,215 @@ export function DevWorkspacePage() {
                 }
               />
             ) : boardView === 'kanban' ? (
-              <div className="flex gap-4 overflow-x-auto pb-3">
-                {BOARD_COLUMNS.map((colStatus) => {
-                  const colTasks = filteredTasks.filter((t) => t.status === colStatus);
-                  const meta = DEV_STATUS_META[colStatus];
+              <div className="space-y-2.5">
+                {canEditBoard ? (
+                  <p className="hidden items-center gap-1.5 text-[11px] text-white/50 sm:flex">
+                    <GripVertical className="h-3.5 w-3.5 text-violet-300/80" aria-hidden="true" />
+                    <span>
+                      Drag any card between columns or drop above another card to reorder.
+                    </span>
+                  </p>
+                ) : null}
 
-                  return (
-                    <section
-                      key={colStatus}
-                      aria-label={`${meta.label} column`}
-                      className="flex min-w-[272px] flex-1 flex-col rounded-2xl border border-white/10 bg-[#0F0F13] p-3"
-                    >
-                      <div className="mb-3 flex items-center justify-between px-1">
-                        <h2
-                          className={cn(
-                            'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold',
-                            meta.badgeCls
-                          )}
-                        >
-                          {meta.label}
-                        </h2>
-                        <span className="rounded-md bg-white/8 px-2 py-0.5 font-mono text-[11px] tabular-nums text-white/65">
-                          {colTasks.length}
-                        </span>
-                      </div>
+                <div className="flex gap-4 overflow-x-auto pb-3">
+                  {BOARD_COLUMNS.map((colStatus) => {
+                    const colTasks = filteredTasks.filter((t) => t.status === colStatus);
+                    const meta = DEV_STATUS_META[colStatus];
+                    const isColumnDropTarget = dragTaskId !== null && dragOverColumn === colStatus;
 
-                      <div className="space-y-2.5">
-                        {colTasks.length === 0 ? (
-                          <p className="rounded-xl border border-dashed border-white/10 px-3 py-6 text-center text-[11px] text-white/40">
-                            No tasks in {meta.label}
-                          </p>
-                        ) : (
-                          colTasks.map((task) => {
-                            const doneChk = task.checklist.filter((c) => c.done).length;
-                            const totalChk = task.checklist.length;
-                            const pct = totalChk > 0 ? Math.round((doneChk / totalChk) * 100) : 0;
-
-                            return (
-                              <article
-                                key={task.id}
-                                className="rounded-xl border border-white/10 bg-[#141419] p-3.5 transition-colors hover:border-violet-400/35"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => openTaskDrawer(task.id)}
-                                  className="block w-full cursor-pointer text-left"
-                                >
-                                  <div className="flex flex-wrap items-center gap-1.5">
-                                    <span
-                                      className={cn(
-                                        'rounded-full border px-2 py-0.5 text-[10px] font-semibold',
-                                        DEV_PRIORITY_META[task.priority].cls
-                                      )}
-                                    >
-                                      {DEV_PRIORITY_META[task.priority].label}
-                                    </span>
-                                    <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-white/70">
-                                      {DEV_TYPE_LABELS[task.taskType]}
-                                    </span>
-                                    {task.targetVersion ? (
-                                      <span className="font-mono text-[10px] text-violet-300">
-                                        {task.targetVersion}
-                                      </span>
-                                    ) : null}
-                                  </div>
-
-                                  <h3 className="mt-2.5 text-sm font-semibold leading-snug text-white">
-                                    {task.title}
-                                  </h3>
-
-                                  <p className="mt-1 text-[11px] text-white/50">
-                                    {task.area}
-                                    {task.assigneeName ? ` · ${task.assigneeName}` : ''}
-                                  </p>
-
-                                  {totalChk > 0 ? (
-                                    <div className="mt-3 space-y-1">
-                                      <div className="flex items-center justify-between text-[11px] text-white/60">
-                                        <span className="inline-flex items-center gap-1">
-                                          <CheckSquare className="h-3 w-3 text-violet-300" />
-                                          Checklist
-                                        </span>
-                                        <span className="font-mono tabular-nums">
-                                          {doneChk}/{totalChk}
-                                        </span>
-                                      </div>
-                                      <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
-                                        <div
-                                          className="h-full rounded-full bg-violet-500"
-                                          style={{ width: `${pct}%` }}
-                                        />
-                                      </div>
-                                    </div>
-                                  ) : null}
-
-                                  {task.previewUrl || task.requestId ? (
-                                    <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] text-white/50">
-                                      {task.requestId ? (
-                                        <span className="font-mono text-violet-300/90">
-                                          REQ-{task.requestId}
-                                        </span>
-                                      ) : null}
-                                      {task.previewUrl ? (
-                                        <span className="inline-flex items-center gap-1">
-                                          <Link2 className="h-3 w-3" />
-                                          Preview attached
-                                        </span>
-                                      ) : null}
-                                    </div>
-                                  ) : null}
-                                </button>
-
-                                {canEditBoard ? (
-                                  <div className="mt-3 border-t border-white/8 pt-2.5">
-                                    <label htmlFor={`move-task-${task.id}`} className="sr-only">
-                                      Move {task.title} to column
-                                    </label>
-                                    <select
-                                      id={`move-task-${task.id}`}
-                                      disabled={movingTaskId === task.id}
-                                      value={task.status}
-                                      onChange={(e) =>
-                                        void handleQuickMoveStatus(
-                                          task,
-                                          e.target.value as DevTaskStatus
-                                        )
-                                      }
-                                      className="h-7 w-full rounded-lg border border-white/10 bg-[#0B0B0F] px-2 text-[11px] text-white/80 focus:border-violet-400/60 focus:outline-none disabled:opacity-50"
-                                    >
-                                      {BOARD_COLUMNS.map((st) => (
-                                        <option key={st} value={st}>
-                                          Move to: {DEV_STATUS_META[st].label}
-                                        </option>
-                                      ))}
-                                    </select>
-                                  </div>
-                                ) : null}
-                              </article>
-                            );
-                          })
+                    return (
+                      <section
+                        key={colStatus}
+                        aria-label={`${meta.label} column`}
+                        onDragOver={(e) => handleColumnDragOver(e, colStatus)}
+                        onDragLeave={(e) => handleColumnDragLeave(e, colStatus)}
+                        onDrop={(e) => void handleDropToColumn(e, colStatus, null)}
+                        className={cn(
+                          'flex min-w-[272px] flex-1 flex-col rounded-2xl border p-3 transition-colors',
+                          isColumnDropTarget
+                            ? 'border-violet-400/60 bg-violet-500/[0.07]'
+                            : 'border-white/10 bg-[#0F0F13]'
                         )}
-                      </div>
-                    </section>
-                  );
-                })}
+                      >
+                        <div className="mb-3 flex items-center justify-between px-1">
+                          <h2
+                            className={cn(
+                              'inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold',
+                              meta.badgeCls
+                            )}
+                          >
+                            {meta.label}
+                          </h2>
+                          <span className="rounded-md bg-white/8 px-2 py-0.5 font-mono text-[11px] tabular-nums text-white/65">
+                            {colTasks.length}
+                          </span>
+                        </div>
+
+                        <div className="flex-1 space-y-2.5">
+                          {colTasks.length === 0 ? (
+                            <p
+                              className={cn(
+                                'rounded-xl border border-dashed px-3 py-6 text-center text-[11px] transition-colors',
+                                isColumnDropTarget
+                                  ? 'border-violet-400/60 bg-violet-500/10 text-violet-200'
+                                  : 'border-white/10 text-white/40'
+                              )}
+                            >
+                              {isColumnDropTarget
+                                ? `Drop here to move to ${meta.label}`
+                                : `No tasks in ${meta.label}`}
+                            </p>
+                          ) : (
+                            colTasks.map((task) => {
+                              const doneChk = task.checklist.filter((c) => c.done).length;
+                              const totalChk = task.checklist.length;
+                              const pct = totalChk > 0 ? Math.round((doneChk / totalChk) * 100) : 0;
+                              const isDragging = dragTaskId === task.id;
+                              const isDropBefore =
+                                dragTaskId !== null &&
+                                dragTaskId !== task.id &&
+                                dragOverTaskId === task.id;
+
+                              return (
+                                <div key={task.id} className="relative">
+                                  {isDropBefore ? (
+                                    <div
+                                      aria-hidden="true"
+                                      className="mb-2 h-1 rounded-full bg-violet-400"
+                                    />
+                                  ) : null}
+                                  <article
+                                    draggable={canEditBoard}
+                                    onDragStart={(e) => handleCardDragStart(e, task.id)}
+                                    onDragEnd={resetDragState}
+                                    onDragOver={(e) => handleCardDragOver(e, colStatus, task.id)}
+                                    onDrop={(e) => void handleDropToColumn(e, colStatus, task.id)}
+                                    className={cn(
+                                      'rounded-xl border bg-[#141419] p-3.5 transition-colors',
+                                      canEditBoard && 'cursor-grab active:cursor-grabbing',
+                                      isDragging
+                                        ? 'border-violet-400/50 opacity-45'
+                                        : 'border-white/10 hover:border-violet-400/35'
+                                    )}
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => openTaskDrawer(task.id)}
+                                        className="block min-w-0 flex-1 cursor-pointer text-left"
+                                      >
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <span
+                                            className={cn(
+                                              'rounded-full border px-2 py-0.5 text-[10px] font-semibold',
+                                              DEV_PRIORITY_META[task.priority].cls
+                                            )}
+                                          >
+                                            {DEV_PRIORITY_META[task.priority].label}
+                                          </span>
+                                          <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-white/70">
+                                            {DEV_TYPE_LABELS[task.taskType]}
+                                          </span>
+                                          {task.targetVersion ? (
+                                            <span className="font-mono text-[10px] text-violet-300">
+                                              {task.targetVersion}
+                                            </span>
+                                          ) : null}
+                                        </div>
+
+                                        <h3 className="mt-2.5 text-sm font-semibold leading-snug text-white">
+                                          {task.title}
+                                        </h3>
+
+                                        <p className="mt-1 text-[11px] text-white/50">
+                                          {task.area}
+                                          {task.assigneeName ? ` · ${task.assigneeName}` : ''}
+                                        </p>
+
+                                        {totalChk > 0 ? (
+                                          <div className="mt-3 space-y-1">
+                                            <div className="flex items-center justify-between text-[11px] text-white/60">
+                                              <span className="inline-flex items-center gap-1">
+                                                <CheckSquare className="h-3 w-3 text-violet-300" />
+                                                Checklist
+                                              </span>
+                                              <span className="font-mono tabular-nums">
+                                                {doneChk}/{totalChk}
+                                              </span>
+                                            </div>
+                                            <div className="h-1 w-full overflow-hidden rounded-full bg-white/10">
+                                              <div
+                                                className="h-full w-full origin-left rounded-full bg-violet-500"
+                                                style={{ transform: `scaleX(${pct / 100})` }}
+                                              />
+                                            </div>
+                                          </div>
+                                        ) : null}
+
+                                        {task.previewUrl || task.requestId ? (
+                                          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px] text-white/50">
+                                            {task.requestId ? (
+                                              <span className="font-mono text-violet-300/90">
+                                                REQ-{task.requestId}
+                                              </span>
+                                            ) : null}
+                                            {task.previewUrl ? (
+                                              <span className="inline-flex items-center gap-1">
+                                                <Link2 className="h-3 w-3" />
+                                                Preview attached
+                                              </span>
+                                            ) : null}
+                                          </div>
+                                        ) : null}
+                                      </button>
+
+                                      {canEditBoard ? (
+                                        <span
+                                          title="Drag to move card"
+                                          aria-hidden="true"
+                                          className="mt-0.5 hidden shrink-0 text-white/30 sm:inline-flex"
+                                        >
+                                          <GripVertical className="h-4 w-4" />
+                                        </span>
+                                      ) : null}
+                                    </div>
+
+                                    {/* Compact fallback selector for touch screens */}
+                                    {canEditBoard ? (
+                                      <div className="mt-3 border-t border-white/8 pt-2.5 sm:hidden">
+                                        <label htmlFor={`move-task-${task.id}`} className="sr-only">
+                                          Move {task.title} to column
+                                        </label>
+                                        <select
+                                          id={`move-task-${task.id}`}
+                                          disabled={movingTaskId === task.id}
+                                          value={task.status}
+                                          onChange={(e) =>
+                                            void handleQuickMoveStatus(
+                                              task,
+                                              e.target.value as DevTaskStatus
+                                            )
+                                          }
+                                          className="w-full rounded-lg border border-white/10 bg-[#0B0B0F] px-2 py-1.5 text-[11px] leading-4 text-white/80 focus:border-violet-400/60 focus:outline-none disabled:opacity-50"
+                                        >
+                                          {BOARD_COLUMNS.map((st) => (
+                                            <option key={st} value={st}>
+                                              Move to: {DEV_STATUS_META[st].label}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                    ) : null}
+                                  </article>
+                                </div>
+                              );
+                            })
+                          )}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
               </div>
             ) : (
               /* Notion Database Table View */

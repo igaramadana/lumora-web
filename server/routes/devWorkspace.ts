@@ -229,8 +229,8 @@ router.get('/', async (req: AuthedRequest, res) => {
     const [taskRows] = await db.query<RowDataPacket[]>(
       `SELECT * FROM lumora_dev_tasks
        ORDER BY
-         FIELD(priority, 'urgent', 'high', 'medium', 'low'),
          position ASC,
+         FIELD(priority, 'urgent', 'high', 'medium', 'low'),
          updated_at DESC`
     );
 
@@ -394,6 +394,55 @@ router.put('/tasks/:id', requireDevOrFounder, async (req: AuthedRequest, res) =>
     const [rows] = await db.query<RowDataPacket[]>(
       'SELECT * FROM lumora_dev_tasks WHERE id = ? LIMIT 1',
       [id]
+    );
+    res.json({ ok: true, task: rows[0] ? mapTaskRow(rows[0]) : null });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: (err as Error).message });
+  }
+});
+
+router.patch('/tasks/reorder', requireDevOrFounder, async (req: AuthedRequest, res) => {
+  try {
+    const parsed = z
+      .object({
+        taskId: z.coerce.number().int().positive(),
+        targetStatus: z.enum(['backlog', 'todo', 'in_progress', 'testing', 'done']),
+        orderedIds: z.array(z.coerce.number().int().positive()).max(500),
+      })
+      .safeParse(req.body);
+
+    if (!parsed.success) {
+      res.status(400).json({ ok: false, error: 'Invalid reorder payload.' });
+      return;
+    }
+
+    const { taskId, targetStatus, orderedIds } = parsed.data;
+    const db = getDbPool();
+    const actor = req.user!.globalName || req.user!.username;
+
+    const [updateRes] = await db.query<ResultSetHeader>(
+      `UPDATE lumora_dev_tasks
+       SET status = ?, updated_by = ?, completed_at = IF(? = 'done', COALESCE(completed_at, NOW()), NULL)
+       WHERE id = ?`,
+      [targetStatus, actor, targetStatus, taskId]
+    );
+
+    if (updateRes.affectedRows === 0) {
+      res.status(404).json({ ok: false, error: 'Task not found.' });
+      return;
+    }
+
+    const uniqueIds = Array.from(new Set(orderedIds));
+    for (let idx = 0; idx < uniqueIds.length; idx += 1) {
+      await db.query(
+        'UPDATE lumora_dev_tasks SET position = ? WHERE id = ? AND status = ?',
+        [idx + 1, uniqueIds[idx], targetStatus]
+      );
+    }
+
+    const [rows] = await db.query<RowDataPacket[]>(
+      'SELECT * FROM lumora_dev_tasks WHERE id = ? LIMIT 1',
+      [taskId]
     );
     res.json({ ok: true, task: rows[0] ? mapTaskRow(rows[0]) : null });
   } catch (err) {
