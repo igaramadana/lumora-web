@@ -9,6 +9,7 @@ import {
   LogOut,
   Menu,
   MessageSquare,
+  Newspaper,
   Trophy,
   Wifi,
   WifiOff,
@@ -59,6 +60,7 @@ export function PanelLayout({
 
   const superadminOnlyNav = [
     { to: '/panel/admin/staff-kpi', label: 'Staff Monitoring & KPI', icon: BarChart3 },
+    { to: '/panel/admin/patch-notes', label: 'Patch Notes & Discord', icon: Newspaper },
   ];
 
   const handleLogout = async () => {

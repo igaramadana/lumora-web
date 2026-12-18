@@ -342,3 +342,65 @@ export interface StaffLeaderboardResponse {
   };
   entries: StaffLeaderboardEntry[];
 }
+
+export type PatchNoteCategory = 'major' | 'feature' | 'fix' | 'balance' | 'maintenance';
+export type PatchNoteStatus = 'draft' | 'published';
+
+export interface PatchNoteSections {
+  added: string[];
+  improved: string[];
+  fixed: string[];
+  removed: string[];
+}
+
+export interface PatchNoteItem {
+  id: number;
+  version: string;
+  title: string;
+  slug: string;
+  summary: string;
+  category: PatchNoteCategory;
+  bannerUrl: string | null;
+  sections: PatchNoteSections;
+  status: PatchNoteStatus;
+  authorName: string;
+  authorAvatar: string | null;
+  discordChannelId: string | null;
+  discordMessageId: string | null;
+  discordSyncedAt: string | null;
+  discordJumpUrl: string | null;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PatchNotesDiscordSettings {
+  channelId: string;
+  mentionMode: 'none' | 'role' | 'everyone';
+  mentionRoleId: string;
+  mentionRoleLabel: string;
+  autoPostOnPublish: boolean;
+}
+
+export interface DiscordChannelOption {
+  id: string;
+  name: string;
+  type: 'text' | 'announcement';
+  categoryName: string | null;
+  position: number;
+}
+
+export interface DiscordRoleOption {
+  id: string;
+  name: string;
+  colorHex: string | null;
+  position: number;
+}
+
+export interface PublicPatchNotesResponse {
+  notes: PatchNoteItem[];
+  totalPublished: number;
+  latestVersion: string | null;
+  latestPublishedAt: string | null;
+  categoryCounts: Record<string, number>;
+}

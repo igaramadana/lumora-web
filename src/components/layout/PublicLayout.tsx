@@ -11,6 +11,7 @@ const NAV_LINKS = [
   { label: 'Home', to: '/' },
   { label: 'Features', to: '/#features' },
   { label: 'Leaderboard', to: '/leaderboard' },
+  { label: 'Patch Notes', to: '/patch-notes' },
   { label: 'How to Join', to: '/#how-to-join' },
   { label: 'Donation', to: '/donation' },
 ];
@@ -85,21 +86,21 @@ export function PublicLayout({ children }: { children: ReactNode }) {
       ) : null}
 
       <header className="sticky top-0 z-40 h-20 bg-black/75 backdrop-blur-md">
-        <div className="container-wrap flex h-full items-center justify-between gap-4">
-          <Link to="/" className="flex items-center gap-3 shrink-0">
+        <div className="container-wrap flex h-full items-center justify-between gap-2 sm:gap-4">
+          <Link to="/" className="flex items-center gap-2 sm:gap-3 shrink-0">
             <img
               src="/brandlogo/logo_lumora_violet.svg"
               alt="Lumora Roleplay"
-              className="h-8 w-auto"
+              className="h-7 w-auto sm:h-8"
             />
-            <span className="text-[17px] font-semibold tracking-[-0.02em] text-white">
+            <span className="text-base font-semibold tracking-[-0.02em] text-white sm:text-[17px]">
               Lumora
             </span>
           </Link>
 
           <nav
             aria-label="Primary navigation"
-            className="navbar-glass hidden lg:flex items-center gap-6 px-6 py-2.5"
+            className="navbar-glass hidden lg:flex items-center gap-5 px-5 py-2.5 xl:gap-6 xl:px-6"
           >
             {NAV_LINKS.map((item) => {
               const active = item.to === '/' ? pathname === '/' : pathname === item.to;
@@ -109,7 +110,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                     key={item.to}
                     href={item.to}
                     onClick={(e) => handleHashClick(e, item.to)}
-                    className="text-[15px] font-medium text-white/80 transition-colors hover:text-white"
+                    className="whitespace-nowrap text-sm font-medium text-white/80 transition-colors hover:text-white xl:text-[15px]"
                   >
                     {item.label}
                   </a>
@@ -120,7 +121,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                   key={item.to}
                   to={item.to}
                   className={cn(
-                    'text-[15px] font-medium transition-colors',
+                    'whitespace-nowrap text-sm font-medium transition-colors xl:text-[15px]',
                     active ? 'text-white' : 'text-white/75 hover:text-white'
                   )}
                 >
@@ -130,17 +131,17 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             })}
             <Link
               to={user ? '/panel' : '/login'}
-              className="text-[15px] font-medium text-violet-300 transition-colors hover:text-violet-200"
+              className="whitespace-nowrap text-sm font-medium text-violet-300 transition-colors hover:text-violet-200 xl:text-[15px]"
             >
               Staff Panel
             </Link>
           </nav>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {user ? (
               <Link
                 to="/panel"
-                className="lumora-liquid-button whitespace-nowrap px-3.5 py-2 text-xs sm:px-4 sm:text-sm"
+                className="lumora-liquid-button whitespace-nowrap px-3 py-2 text-xs sm:px-4 sm:text-sm"
               >
                 <span className="relative z-10 inline-flex items-center gap-2">
                   {user.avatarUrl ? (
@@ -158,9 +159,10 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             ) : (
               <Link
                 to="/login"
-                className="lumora-liquid-button whitespace-nowrap px-3.5 py-2 text-xs sm:px-5 sm:py-2.5 sm:text-sm"
+                className="lumora-liquid-button whitespace-nowrap px-3 py-2 text-xs sm:px-5 sm:py-2.5 sm:text-sm"
               >
-                <span className="relative z-10">Sign in with Discord</span>
+                <span className="relative z-10 sm:hidden">Sign in</span>
+                <span className="relative z-10 hidden sm:inline">Sign in with Discord</span>
               </Link>
             )}
 
@@ -248,6 +250,11 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                   <li>
                     <Link to="/leaderboard" className="hover:text-white transition-colors">
                       City Leaderboards
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/patch-notes" className="hover:text-white transition-colors">
+                      Patch Notes
                     </Link>
                   </li>
                   <li>

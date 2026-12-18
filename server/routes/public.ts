@@ -9,6 +9,7 @@ import { getDbPool } from '../db/pool.js';
 import { DEFAULT_LANDING_CMS, type LandingCmsData } from '../db/migrate.js';
 import { fivemBridge } from '../services/fivemBridge.js';
 import { getPublicLeaderboards } from '../services/leaderboards.js';
+import { buildDiscordJumpUrl, mapPatchNoteRow } from '../services/discordPatchNotes.js';
 import { env } from '../config/env.js';
 
 const router = Router();
@@ -94,6 +95,78 @@ router.get('/leaderboards', async (req, res) => {
     const limit = Number(req.query.limit || 25);
     const data = await getPublicLeaderboards(limit);
     res.json({ ok: true, ...data });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: (err as Error).message });
+  }
+});
+
+router.get('/patch-notes', async (req, res) => {
+  try {
+    const category = String(req.query.category || 'all').toLowerCase();
+    const search = String(req.query.q || '').trim().toLowerCase();
+    const db = getDbPool();
+
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT id, version, title, slug, summary, category, banner_url, sections_json,
+              status, author_name, author_avatar, discord_channel_id, discord_message_id,
+              discord_synced_at, published_at, created_at, updated_at
+       FROM lumora_patch_notes
+       WHERE status = 'published'
+       ORDER BY COALESCE(published_at, created_at) DESC, id DESC`
+    );
+
+    const allPublished = rows.map((row) => {
+      const note = mapPatchNoteRow(row);
+      return {
+        ...note,
+        discordJumpUrl:
+          note.discordChannelId && note.discordMessageId
+            ? buildDiscordJumpUrl(note.discordChannelId, note.discordMessageId)
+            : null,
+      };
+    });
+
+    const categoryCounts: Record<string, number> = {
+      all: allPublished.length,
+      major: 0,
+      feature: 0,
+      fix: 0,
+      balance: 0,
+      maintenance: 0,
+    };
+
+    for (const note of allPublished) {
+      categoryCounts[note.category] = (categoryCounts[note.category] || 0) + 1;
+    }
+
+    const notes = allPublished.filter((note) => {
+      if (category !== 'all' && note.category !== category) return false;
+      if (search) {
+        const haystack = [
+          note.version,
+          note.title,
+          note.summary,
+          note.authorName,
+          ...note.sections.added,
+          ...note.sections.improved,
+          ...note.sections.fixed,
+          ...note.sections.removed,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(search)) return false;
+      }
+      return true;
+    });
+
+    res.json({
+      ok: true,
+      notes,
+      totalPublished: allPublished.length,
+      latestVersion: allPublished[0]?.version || null,
+      latestPublishedAt: allPublished[0]?.publishedAt || allPublished[0]?.createdAt || null,
+      categoryCounts,
+    });
   } catch (err) {
     res.status(500).json({ ok: false, error: (err as Error).message });
   }

@@ -74,3 +74,12 @@ export const REPORT_PRIORITY_LABELS: Record<number, string> = {
   2: 'High',
   3: 'Urgent',
 };
+
+export const PATCH_CATEGORY_LABELS: Record<string, string> = {
+  all: 'All Updates',
+  major: 'Major Update',
+  feature: 'New Feature',
+  fix: 'Bug Fix',
+  balance: 'Economy & Balance',
+  maintenance: 'Maintenance',
+};

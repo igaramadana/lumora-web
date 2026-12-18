@@ -11,6 +11,9 @@ const DonationPage = lazy(() =>
 const LeaderboardPage = lazy(() =>
   import('./pages/LeaderboardPage').then((m) => ({ default: m.LeaderboardPage }))
 );
+const PatchNotesPage = lazy(() =>
+  import('./pages/PatchNotesPage').then((m) => ({ default: m.PatchNotesPage }))
+);
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
 );
@@ -31,6 +34,9 @@ const CmsLandingPage = lazy(() =>
 );
 const DonationAdminPage = lazy(() =>
   import('./pages/panel/DonationAdminPage').then((m) => ({ default: m.DonationAdminPage }))
+);
+const PatchNotesAdminPage = lazy(() =>
+  import('./pages/panel/PatchNotesAdminPage').then((m) => ({ default: m.PatchNotesAdminPage }))
 );
 
 function RouteFallback() {
@@ -124,6 +130,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/leaderboard" element={<LeaderboardPage />} />
+            <Route path="/patch-notes" element={<PatchNotesPage />} />
             <Route path="/donation" element={<DonationPage />} />
             <Route path="/login" element={<LoginPage />} />
 
@@ -158,6 +165,14 @@ export default function App() {
               element={
                 <RequireSuperadmin>
                   <StaffKpiPage />
+                </RequireSuperadmin>
+              }
+            />
+            <Route
+              path="/panel/admin/patch-notes"
+              element={
+                <RequireSuperadmin>
+                  <PatchNotesAdminPage />
                 </RequireSuperadmin>
               }
             />

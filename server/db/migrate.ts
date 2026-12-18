@@ -200,6 +200,22 @@ export const DEFAULT_LANDING_CMS: LandingCmsData = {
   },
 };
 
+export interface PatchNotesDiscordSettings {
+  channelId: string;
+  mentionMode: 'none' | 'role' | 'everyone';
+  mentionRoleId: string;
+  mentionRoleLabel: string;
+  autoPostOnPublish: boolean;
+}
+
+export const DEFAULT_PATCH_NOTES_DISCORD: PatchNotesDiscordSettings = {
+  channelId: '1575100206037467186',
+  mentionMode: 'role',
+  mentionRoleId: '1548998360596480040',
+  mentionRoleLabel: 'Warga Lumora',
+  autoPostOnPublish: true,
+};
+
 export async function runMigrations(): Promise<void> {
   const db = getDbPool();
 
@@ -306,6 +322,28 @@ export async function runMigrations(): Promise<void> {
       \`updated_by\` VARCHAR(80) DEFAULT NULL,
       \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS \`lumora_patch_notes\` (
+      \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+      \`version\` VARCHAR(32) NOT NULL,
+      \`title\` VARCHAR(160) NOT NULL,
+      \`slug\` VARCHAR(180) NOT NULL UNIQUE,
+      \`summary\` TEXT DEFAULT NULL,
+      \`category\` ENUM('major', 'feature', 'fix', 'balance', 'maintenance') NOT NULL DEFAULT 'feature',
+      \`banner_url\` VARCHAR(512) DEFAULT NULL,
+      \`sections_json\` LONGTEXT NOT NULL,
+      \`status\` ENUM('draft', 'published') NOT NULL DEFAULT 'draft',
+      \`author_name\` VARCHAR(80) NOT NULL,
+      \`author_avatar\` VARCHAR(512) DEFAULT NULL,
+      \`discord_channel_id\` VARCHAR(64) DEFAULT NULL,
+      \`discord_message_id\` VARCHAR(64) DEFAULT NULL,
+      \`discord_synced_at\` TIMESTAMP NULL DEFAULT NULL,
+      \`published_at\` TIMESTAMP NULL DEFAULT NULL,
+      \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX \`idx_patch_status_pub\` (\`status\`, \`published_at\`),
+      INDEX \`idx_patch_category\` (\`category\`)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   ];
 
   for (const sql of statements) {
@@ -321,6 +359,18 @@ export async function runMigrations(): Promise<void> {
     await db.query(
       'INSERT INTO lumora_cms_settings (setting_key, value_json, updated_by) VALUES (?, ?, ?)',
       ['landing', JSON.stringify(DEFAULT_LANDING_CMS), 'system']
+    );
+  }
+
+  // Seed default patch notes Discord settings if absent
+  const [patchDiscordRows] = await db.query<RowDataPacket[]>(
+    'SELECT setting_key FROM lumora_cms_settings WHERE setting_key = ?',
+    ['patch_notes_discord']
+  );
+  if (patchDiscordRows.length === 0) {
+    await db.query(
+      'INSERT INTO lumora_cms_settings (setting_key, value_json, updated_by) VALUES (?, ?, ?)',
+      ['patch_notes_discord', JSON.stringify(DEFAULT_PATCH_NOTES_DISCORD), 'system']
     );
   }
 
