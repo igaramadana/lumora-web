@@ -258,8 +258,8 @@ export async function runMigrations(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
 
     `ALTER TABLE \`lumora_web_sessions\`
-      MODIFY COLUMN \`staff_role\` ENUM('founder', 'developer', 'head_admin', 'admin', 'helper', 'donation_handler') NOT NULL,
-      MODIFY COLUMN \`access_tier\` ENUM('superadmin', 'staff', 'donation_handler') NOT NULL`,
+      MODIFY COLUMN \`staff_role\` ENUM('founder', 'developer', 'head_admin', 'admin', 'helper', 'donation_handler', 'member') NOT NULL,
+      MODIFY COLUMN \`access_tier\` ENUM('superadmin', 'staff', 'donation_handler', 'player') NOT NULL`,
 
     `CREATE TABLE IF NOT EXISTS \`lumora_cms_settings\` (
       \`setting_key\` VARCHAR(64) NOT NULL PRIMARY KEY,
@@ -392,6 +392,38 @@ export async function runMigrations(): Promise<void> {
       INDEX \`idx_devtask_status\` (\`status\`, \`position\`),
       INDEX \`idx_devtask_req\` (\`request_id\`),
       FOREIGN KEY (\`request_id\`) REFERENCES \`lumora_dev_requests\`(\`id\`) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS \`lumora_player_ideas\` (
+      \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+      \`title\` VARCHAR(160) NOT NULL,
+      \`category\` ENUM('economy', 'jobs', 'vehicles', 'police_ems', 'gangs_pvp', 'ui_qol', 'other') NOT NULL DEFAULT 'other',
+      \`description\` TEXT NOT NULL,
+      \`reason\` TEXT NOT NULL,
+      \`preview_url\` VARCHAR(512) DEFAULT NULL,
+      \`status\` ENUM('open', 'planned', 'in_progress', 'shipped', 'declined') NOT NULL DEFAULT 'open',
+      \`staff_response\` TEXT DEFAULT NULL,
+      \`linked_task_id\` INT DEFAULT NULL,
+      \`author_discord_id\` VARCHAR(64) NOT NULL,
+      \`author_name\` VARCHAR(80) NOT NULL,
+      \`author_avatar\` VARCHAR(512) DEFAULT NULL,
+      \`author_role\` VARCHAR(32) NOT NULL DEFAULT 'member',
+      \`reviewed_by\` VARCHAR(80) DEFAULT NULL,
+      \`reviewed_at\` TIMESTAMP NULL DEFAULT NULL,
+      \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      INDEX \`idx_idea_status_created\` (\`status\`, \`created_at\`),
+      INDEX \`idx_idea_task\` (\`linked_task_id\`),
+      FOREIGN KEY (\`linked_task_id\`) REFERENCES \`lumora_dev_tasks\`(\`id\`) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `CREATE TABLE IF NOT EXISTS \`lumora_player_idea_votes\` (
+      \`idea_id\` INT NOT NULL,
+      \`discord_id\` VARCHAR(64) NOT NULL,
+      \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (\`idea_id\`, \`discord_id\`),
+      INDEX \`idx_idea_vote_user\` (\`discord_id\`),
+      FOREIGN KEY (\`idea_id\`) REFERENCES \`lumora_player_ideas\`(\`id\`) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
   ];
 

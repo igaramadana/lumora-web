@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Car,
+  ChevronUp,
   Crosshair,
   Fish,
+  Lightbulb,
   MessageSquare,
   Radio,
   Shield,
@@ -16,11 +18,17 @@ import {
 import { PublicLayout } from '../components/layout/PublicLayout';
 import { SpecularCard } from '../components/ui/Primitives';
 import { usePublicStore } from '../stores/usePublicStore';
-import { formatIdr, VEHICLE_CATEGORY_LABELS } from '../lib/format';
+import {
+  formatIdr,
+  IDEA_CATEGORY_LABELS,
+  IDEA_STATUS_LABELS,
+  VEHICLE_CATEGORY_LABELS,
+} from '../lib/format';
 import { attachQuickSpotlight, gsap, ScrollTrigger, useGSAP } from '../lib/gsap';
 
 export function LandingPage() {
-  const { cms, server, featuredVehicles, loadingLanding, fetchLanding } = usePublicStore();
+  const { cms, server, featuredVehicles, topIdeas, totalIdeasCount, loadingLanding, fetchLanding } =
+    usePublicStore();
   const rootRef = useRef<HTMLDivElement>(null);
   const previewFrameRef = useRef<HTMLDivElement>(null);
   const previewSpotlightRef = useRef<HTMLDivElement>(null);
@@ -677,6 +685,86 @@ export function LandingPage() {
                 <p className="mt-1 text-xs text-white/60">
                   Founders, Developers, and Head Admins can add vehicles from the Donation CMS panel.
                 </p>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* COMMUNITY IDEAS & PLAYER FEEDBACK */}
+        <section id="community-ideas" className="py-20">
+          <div className="container-wrap">
+            <div className="section-heading-reveal flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+              <div className="max-w-2xl">
+                <span className="font-mono text-xs font-medium text-violet-300">
+                  Community Ideas{totalIdeasCount > 0 ? ` · ${totalIdeasCount} submitted` : ''}
+                </span>
+                <h2 className="mt-2 text-3xl font-semibold leading-tight tracking-[-0.02em] text-white lg:text-[40px] lg:leading-[52px]">
+                  Shape the future of Lumora Roleplay
+                </h2>
+                <p className="mt-3 text-base text-white/68">
+                  Have a feature suggestion or quality-of-life improvement? Sign in with Discord to propose ideas, upvote community favorites, and track approved suggestions live on our development pipeline.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 self-start">
+                <Link to="/ideas" className="glass-action px-5 py-2.5 text-sm font-medium">
+                  <span className="relative z-10 inline-flex items-center gap-2">
+                    <Lightbulb className="h-4 w-4 text-violet-300" />
+                    <span>Explore & Submit Ideas</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </span>
+                </Link>
+              </div>
+            </div>
+
+            {topIdeas.length > 0 ? (
+              <div className="mt-10 grid gap-5 md:grid-cols-3">
+                {topIdeas.map((idea) => (
+                  <SpecularCard key={idea.id} className="flex flex-col justify-between p-5">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded-full border border-white/12 bg-white/6 px-2.5 py-0.5 text-[11px] font-medium text-white/80">
+                          {IDEA_CATEGORY_LABELS[idea.category] || idea.category}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/35 bg-violet-500/15 px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-violet-200">
+                          <ChevronUp className="h-3.5 w-3.5" />
+                          {idea.voteCount}
+                        </span>
+                      </div>
+
+                      <h3 className="mt-3.5 text-base font-semibold text-white">{idea.title}</h3>
+                      <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-white/66">
+                        {idea.description}
+                      </p>
+                    </div>
+
+                    <div className="mt-5 flex items-center justify-between border-t border-white/8 pt-3.5 text-xs">
+                      <span className="truncate text-white/55">By {idea.authorName}</span>
+                      <span className="shrink-0 font-mono text-[11px] text-violet-300">
+                        {IDEA_STATUS_LABELS[idea.status] || idea.status}
+                      </span>
+                    </div>
+                  </SpecularCard>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-10 flex flex-col items-start justify-between gap-4 rounded-2xl border border-white/10 bg-[#0F0F0F] p-6 sm:flex-row sm:items-center sm:p-7">
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    No player ideas submitted yet. Be the first citizen to pitch a feature.
+                  </p>
+                  <p className="mt-1 text-xs text-white/60">
+                    Approved ideas link directly to our internal Dev Board so you can follow progress until release.
+                  </p>
+                </div>
+                <Link
+                  to="/ideas"
+                  className="lumora-liquid-button shrink-0 px-4 py-2 text-xs sm:text-sm"
+                >
+                  <span className="relative z-10 inline-flex items-center gap-2">
+                    <span>Open Ideas Board</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </span>
+                </Link>
               </div>
             )}
           </div>

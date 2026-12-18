@@ -47,6 +47,7 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   admin: 'Admin',
   helper: 'Helper',
   donation_handler: 'Donation Handler',
+  member: 'Citizen',
 };
 
 export const VEHICLE_CATEGORY_LABELS: Record<string, string> = {
@@ -82,4 +83,24 @@ export const PATCH_CATEGORY_LABELS: Record<string, string> = {
   fix: 'Bug Fix',
   balance: 'Economy & Balance',
   maintenance: 'Maintenance',
+};
+
+export const IDEA_CATEGORY_LABELS: Record<string, string> = {
+  all: 'All Categories',
+  economy: 'Economy',
+  jobs: 'Jobs & Careers',
+  vehicles: 'Vehicles',
+  police_ems: 'Police / EMS',
+  gangs_pvp: 'Gangs & PvP',
+  ui_qol: 'UI & QoL',
+  other: 'Other',
+};
+
+export const IDEA_STATUS_LABELS: Record<string, string> = {
+  all: 'All Ideas',
+  open: 'Under Review',
+  planned: 'Planned',
+  in_progress: 'In Progress',
+  shipped: 'Shipped',
+  declined: 'Declined',
 };

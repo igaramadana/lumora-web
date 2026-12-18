@@ -4,6 +4,7 @@ import type {
   DonationVehicle,
   LandingCmsData,
   LiveServerStatus,
+  PlayerIdeaItem,
   PublicLeaderboardsData,
   PublicPatchNotesResponse,
 } from '../types/lumora';
@@ -12,6 +13,8 @@ interface PublicState {
   cms: LandingCmsData | null;
   server: LiveServerStatus | null;
   featuredVehicles: DonationVehicle[];
+  topIdeas: PlayerIdeaItem[];
+  totalIdeasCount: number;
   vehicles: DonationVehicle[];
   leaderboards: PublicLeaderboardsData | null;
   patchNotes: PublicPatchNotesResponse | null;
@@ -32,6 +35,8 @@ export const usePublicStore = create<PublicState>((set) => ({
   cms: null,
   server: null,
   featuredVehicles: [],
+  topIdeas: [],
+  totalIdeasCount: 0,
   vehicles: [],
   leaderboards: null,
   patchNotes: null,
@@ -50,11 +55,15 @@ export const usePublicStore = create<PublicState>((set) => ({
         cms: LandingCmsData;
         server: LiveServerStatus;
         featuredVehicles: DonationVehicle[];
+        topIdeas?: PlayerIdeaItem[];
+        totalIdeasCount?: number;
       }>('/api/public/landing');
       set({
         cms: data.cms,
         server: data.server,
         featuredVehicles: data.featuredVehicles,
+        topIdeas: data.topIdeas || [],
+        totalIdeasCount: data.totalIdeasCount || 0,
         paymentInfo: data.cms.donationPayment,
         loadingLanding: false,
       });

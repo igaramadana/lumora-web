@@ -10,6 +10,7 @@ import { DEFAULT_LANDING_CMS, type LandingCmsData } from '../db/migrate.js';
 import { fivemBridge } from '../services/fivemBridge.js';
 import { getPublicLeaderboards } from '../services/leaderboards.js';
 import { buildDiscordJumpUrl, mapPatchNoteRow } from '../services/discordPatchNotes.js';
+import { queryPlayerIdeas } from './ideas.js';
 import { env } from '../config/env.js';
 
 const router = Router();
@@ -63,6 +64,9 @@ router.get('/landing', async (_req, res) => {
     );
 
     const status = fivemBridge.getStatus();
+    const allIdeas = await queryPlayerIdeas(null).catch(() => []);
+    const activeIdeas = allIdeas.filter((idea) => idea.status !== 'declined');
+
     res.json({
       ok: true,
       cms,
@@ -73,6 +77,8 @@ router.get('/landing', async (_req, res) => {
         maxSlots: cms.hero.maxSlots,
         lastHeartbeatAt: status.lastHeartbeatAt,
       },
+      topIdeas: activeIdeas.slice(0, 3),
+      totalIdeasCount: allIdeas.length,
       featuredVehicles: featuredVehicles.map((v) => ({
         id: Number(v.id),
         name: String(v.name),

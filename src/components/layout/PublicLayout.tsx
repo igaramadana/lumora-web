@@ -1,6 +1,6 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, ShieldCheck, ArrowUpRight } from 'lucide-react';
+import { Menu, X, ShieldCheck, ArrowUpRight, Lightbulb, LogOut } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { usePublicStore } from '../../stores/usePublicStore';
 import { useSmoothScroll } from './SmoothScrollProvider';
@@ -12,7 +12,7 @@ const NAV_LINKS = [
   { label: 'Features', to: '/#features' },
   { label: 'Leaderboard', to: '/leaderboard' },
   { label: 'Patch Notes', to: '/patch-notes' },
-  { label: 'How to Join', to: '/#how-to-join' },
+  { label: 'Ideas', to: '/ideas' },
   { label: 'Donation', to: '/donation' },
 ];
 
@@ -20,7 +20,8 @@ export function PublicLayout({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const { scrollTo } = useSmoothScroll();
-  const { user } = useAuthStore();
+  const { user, logout } = useAuthStore();
+  const isPlayerAccount = user?.accessTier === 'player';
   const { cms } = usePublicStore();
   const [mobileOpen, setMobileOpen] = useState(false);
   const footerRef = useRef<HTMLElement>(null);
@@ -100,7 +101,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 
           <nav
             aria-label="Primary navigation"
-            className="navbar-glass hidden lg:flex items-center gap-5 px-5 py-2.5 xl:gap-6 xl:px-6"
+            className="navbar-glass hidden lg:flex items-center gap-4 px-5 py-2.5 xl:gap-6 xl:px-6"
           >
             {NAV_LINKS.map((item) => {
               const active = item.to === '/' ? pathname === '/' : pathname === item.to;
@@ -129,16 +130,18 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                 </Link>
               );
             })}
-            <Link
-              to={user ? '/panel' : '/login'}
-              className="whitespace-nowrap text-sm font-medium text-violet-300 transition-colors hover:text-violet-200 xl:text-[15px]"
-            >
-              Staff Panel
-            </Link>
+            {!isPlayerAccount ? (
+              <Link
+                to={user ? '/panel' : '/login'}
+                className="whitespace-nowrap text-sm font-medium text-violet-300 transition-colors hover:text-violet-200 xl:text-[15px]"
+              >
+                Staff Panel
+              </Link>
+            ) : null}
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            {user ? (
+            {user && !isPlayerAccount ? (
               <Link
                 to="/panel"
                 className="lumora-liquid-button whitespace-nowrap px-3 py-2 text-xs sm:px-4 sm:text-sm"
@@ -156,6 +159,36 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                   <span>Open Panel</span>
                 </span>
               </Link>
+            ) : user && isPlayerAccount ? (
+              <div className="flex items-center gap-2">
+                <Link
+                  to="/ideas"
+                  className="glass-action whitespace-nowrap px-3 py-1.5 text-xs sm:px-3.5 sm:py-2 sm:text-sm"
+                >
+                  <span className="relative z-10 inline-flex items-center gap-2">
+                    {user.avatarUrl ? (
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.globalName || user.username}
+                        className="h-5 w-5 rounded-full object-cover"
+                      />
+                    ) : (
+                      <Lightbulb className="h-4 w-4 text-violet-300" />
+                    )}
+                    <span className="max-w-[96px] truncate sm:max-w-[140px]">
+                      {user.globalName || user.username}
+                    </span>
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  aria-label="Sign out"
+                  className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-white/12 bg-white/5 text-white/70 hover:bg-rose-500/15 hover:text-rose-200 sm:inline-flex"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </div>
             ) : (
               <Link
                 to="/login"
@@ -202,13 +235,26 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                   </Link>
                 )
               )}
-              <Link
-                to={user ? '/panel' : '/login'}
-                onClick={() => setMobileOpen(false)}
-                className="rounded-xl px-3 py-2 text-base font-medium text-violet-300 hover:bg-white/5"
-              >
-                Staff Portal
-              </Link>
+              {!isPlayerAccount ? (
+                <Link
+                  to={user ? '/panel' : '/login'}
+                  onClick={() => setMobileOpen(false)}
+                  className="rounded-xl px-3 py-2 text-base font-medium text-violet-300 hover:bg-white/5"
+                >
+                  Staff Portal
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileOpen(false);
+                    void logout();
+                  }}
+                  className="rounded-xl px-3 py-2 text-left text-base font-medium text-rose-300 hover:bg-white/5"
+                >
+                  Sign Out
+                </button>
+              )}
             </nav>
           </div>
         ) : null}
@@ -255,6 +301,11 @@ export function PublicLayout({ children }: { children: ReactNode }) {
                   <li>
                     <Link to="/patch-notes" className="hover:text-white transition-colors">
                       Patch Notes
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/ideas" className="hover:text-white transition-colors">
+                      Community Ideas
                     </Link>
                   </li>
                   <li>

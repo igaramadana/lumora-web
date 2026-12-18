@@ -38,6 +38,7 @@ import {
   StatusBadge,
 } from '../../components/ui/Primitives';
 import { PreviewLinkCard } from '../../components/dev/PreviewLinkCard';
+import { PlayerIdeasTab } from '../../components/dev/PlayerIdeasTab';
 import {
   DEV_AREAS,
   DEV_PRIORITY_META,
@@ -61,7 +62,7 @@ import type {
   DevWorkspaceResponse,
 } from '../../types/lumora';
 
-type WorkspaceTab = 'board' | 'requests';
+type WorkspaceTab = 'board' | 'requests' | 'ideas';
 type BoardView = 'kanban' | 'table';
 
 const BOARD_COLUMNS: DevTaskStatus[] = ['backlog', 'todo', 'in_progress', 'testing', 'done'];
@@ -587,12 +588,26 @@ export function DevWorkspacePage() {
               )}
             >
               <Inbox className="h-3.5 w-3.5" />
-              <span>Feature & Bug Requests</span>
+              <span>Staff Requests</span>
               {(data?.summary.pendingRequests ?? 0) > 0 ? (
                 <span className="rounded-full bg-amber-500/25 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
                   {data?.summary.pendingRequests}
                 </span>
               ) : null}
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'ideas'}
+              onClick={() => setTab('ideas')}
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold transition-colors',
+                tab === 'ideas' ? 'bg-violet-600 text-white' : 'text-white/65 hover:text-white'
+              )}
+            >
+              <Lightbulb className="h-3.5 w-3.5" />
+              <span>Player Ideas</span>
             </button>
           </div>
 
@@ -1103,7 +1118,7 @@ export function DevWorkspacePage() {
               </SpecularCard>
             )}
           </div>
-        ) : (
+        ) : tab === 'requests' ? (
           /* ====================== TAB 2: FEATURE & BUG REQUESTS ====================== */
           <div className="space-y-6">
             {showRequestForm ? (
@@ -1698,6 +1713,16 @@ export function DevWorkspacePage() {
               </div>
             )}
           </div>
+        ) : (
+          /* ====================== TAB 3: PUBLIC PLAYER IDEAS ====================== */
+          <PlayerIdeasTab
+            canEditBoard={canEditBoard}
+            onOpenLinkedTask={(taskId) => {
+              setTab('board');
+              openTaskDrawer(taskId);
+            }}
+            onWorkspaceChanged={loadWorkspace}
+          />
         )}
       </div>
 

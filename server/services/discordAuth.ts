@@ -28,6 +28,7 @@ const ROLE_PRIORITY: readonly StaffRole[] = [
 export function resolveStaffRoleFromRoleIds(roleIds: string[]): StaffRole | null {
   const roleSet = new Set(roleIds);
   for (const role of ROLE_PRIORITY) {
+    if (role === 'member') continue;
     const configuredId = env.discord.roles[role];
     if (configuredId && roleSet.has(configuredId)) {
       return role;

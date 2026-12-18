@@ -4,8 +4,9 @@ export type StaffRole =
   | 'head_admin'
   | 'admin'
   | 'helper'
-  | 'donation_handler';
-export type AccessTier = 'superadmin' | 'staff' | 'donation_handler';
+  | 'donation_handler'
+  | 'member';
+export type AccessTier = 'superadmin' | 'staff' | 'donation_handler' | 'player';
 
 export interface AuthUser {
   sessionId: number;
@@ -474,5 +475,51 @@ export interface DevWorkspaceResponse {
     completedTasks: number;
     pendingRequests: number;
     totalRequests: number;
+  };
+}
+
+export type PlayerIdeaCategory =
+  | 'economy'
+  | 'jobs'
+  | 'vehicles'
+  | 'police_ems'
+  | 'gangs_pvp'
+  | 'ui_qol'
+  | 'other';
+
+export type PlayerIdeaStatus = 'open' | 'planned' | 'in_progress' | 'shipped' | 'declined';
+
+export interface PlayerIdeaItem {
+  id: number;
+  title: string;
+  category: PlayerIdeaCategory;
+  description: string;
+  reason: string;
+  previewUrl: string | null;
+  status: PlayerIdeaStatus;
+  staffResponse: string | null;
+  linkedTaskId: number | null;
+  linkedTaskStatus: DevTaskStatus | null;
+  authorDiscordId: string;
+  authorName: string;
+  authorAvatar: string | null;
+  authorRole: StaffRole;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  voteCount: number;
+  hasVoted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlayerIdeasResponse {
+  ideas: PlayerIdeaItem[];
+  counts: {
+    all: number;
+    open: number;
+    planned: number;
+    in_progress: number;
+    shipped: number;
+    declined: number;
   };
 }

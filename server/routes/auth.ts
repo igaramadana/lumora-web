@@ -18,6 +18,13 @@ import { requireAuthenticated, type AuthedRequest } from '../middleware/auth.js'
 const router = Router();
 const COOKIE_NAME = 'lumora_session';
 const OAUTH_STATE_COOKIE = 'lumora_oauth_state';
+const OAUTH_NEXT_COOKIE = 'lumora_oauth_next';
+
+function sanitizeNextPath(raw: unknown): string | null {
+  const str = String(raw || '').trim();
+  if (!str.startsWith('/') || str.startsWith('//')) return null;
+  return str.slice(0, 200);
+}
 
 function cookieOptions(maxAgeMs: number) {
   return {
@@ -38,13 +45,19 @@ router.get('/config', (_req, res) => {
   });
 });
 
-router.get('/discord', (_req, res) => {
+router.get('/discord', (req, res) => {
   if (!env.discord.clientId || !env.discord.clientSecret) {
     res.redirect(`${env.appUrl}/login?error=oauth_not_configured`);
     return;
   }
   const state = crypto.randomBytes(24).toString('hex');
   res.cookie(OAUTH_STATE_COOKIE, state, cookieOptions(10 * 60 * 1000));
+  const nextPath = sanitizeNextPath(req.query.next);
+  if (nextPath) {
+    res.cookie(OAUTH_NEXT_COOKIE, nextPath, cookieOptions(10 * 60 * 1000));
+  } else {
+    res.clearCookie(OAUTH_NEXT_COOKIE, { path: '/' });
+  }
   res.redirect(buildDiscordAuthorizeUrl(state));
 });
 
@@ -53,7 +66,9 @@ router.get('/discord/callback', async (req, res) => {
     const code = String(req.query.code || '');
     const state = String(req.query.state || '');
     const savedState = String(req.cookies?.[OAUTH_STATE_COOKIE] || '');
+    const nextPath = sanitizeNextPath(req.cookies?.[OAUTH_NEXT_COOKIE]);
     res.clearCookie(OAUTH_STATE_COOKIE, { path: '/' });
+    res.clearCookie(OAUTH_NEXT_COOKIE, { path: '/' });
 
     if (!code || !state || !savedState || state !== savedState) {
       res.redirect(`${env.appUrl}/login?error=invalid_state`);
@@ -68,11 +83,7 @@ router.get('/discord/callback', async (req, res) => {
       return;
     }
 
-    const staffRole = resolveStaffRoleFromRoleIds(member.roles);
-    if (!staffRole) {
-      res.redirect(`${env.appUrl}/login?error=no_staff_role`);
-      return;
-    }
+    const staffRole: StaffRole = resolveStaffRoleFromRoleIds(member.roles) || 'member';
 
     const { rawToken } = await createWebSession({
       discordId: discordUser.id,
@@ -85,8 +96,17 @@ router.get('/discord/callback', async (req, res) => {
     });
 
     res.cookie(COOKIE_NAME, rawToken, cookieOptions(14 * 24 * 60 * 60 * 1000));
-    const landingPath = staffRole === 'donation_handler' ? '/panel/admin/donation' : '/panel/reports';
-    res.redirect(`${env.appUrl}${landingPath}`);
+    const defaultPath =
+      staffRole === 'member'
+        ? '/ideas'
+        : staffRole === 'donation_handler'
+          ? '/panel/admin/donation'
+          : '/panel/reports';
+    const targetPath =
+      nextPath && !(staffRole === 'member' && nextPath.startsWith('/panel'))
+        ? nextPath
+        : defaultPath;
+    res.redirect(`${env.appUrl}${targetPath}`);
   } catch (err) {
     console.error('[auth/discord/callback]', err);
     res.redirect(`${env.appUrl}/login?error=oauth_failed`);
@@ -97,7 +117,9 @@ router.get('/discord/callback', async (req, res) => {
 // OR allows role preview in non-production environments when OAuth2 secret is not yet pasted.
 const devLoginSchema = z.object({
   discordId: z.string().regex(/^\d{17,22}$/, 'Discord ID must be 17 to 22 digits').optional(),
-  previewRole: z.enum(['founder', 'developer', 'head_admin', 'admin', 'helper', 'donation_handler']).optional(),
+  previewRole: z
+    .enum(['founder', 'developer', 'head_admin', 'admin', 'helper', 'donation_handler', 'member'])
+    .optional(),
   displayName: z.string().min(2).max(60).optional(),
 });
 
@@ -122,14 +144,7 @@ router.post('/dev-login', async (req, res) => {
         res.status(404).json({ ok: false, error: 'Discord ID was not found in the Lumora Discord guild.' });
         return;
       }
-      const staffRole = resolveStaffRoleFromRoleIds(member.roles);
-      if (!staffRole) {
-        res.status(403).json({
-          ok: false,
-          error: 'This Discord account does not have an authorized Lumora role (Founder, Developer, Head Admin, Admin, Helper, or Donation Handler).',
-        });
-        return;
-      }
+      const staffRole: StaffRole = resolveStaffRoleFromRoleIds(member.roles) || 'member';
 
       const username = member.user?.username || displayName || `staff_${discordId.slice(-4)}`;
       const globalName = member.nick || member.user?.global_name || username;
@@ -162,6 +177,7 @@ router.post('/dev-login', async (req, res) => {
       admin: { id: '900000000000000004', name: displayName || 'Admin Lumora (Dev)' },
       helper: { id: '900000000000000005', name: displayName || 'Helper Lumora (Dev)' },
       donation_handler: { id: '900000000000000006', name: displayName || 'Donation Handler (Dev)' },
+      member: { id: '900000000000000007', name: displayName || 'Lumora Citizen (Dev)' },
     };
 
     const selected = roleMap[previewRole];

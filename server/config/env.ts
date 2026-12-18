@@ -6,8 +6,9 @@ export type StaffRole =
   | 'head_admin'
   | 'admin'
   | 'helper'
-  | 'donation_handler';
-export type AccessTier = 'superadmin' | 'staff' | 'donation_handler';
+  | 'donation_handler'
+  | 'member';
+export type AccessTier = 'superadmin' | 'staff' | 'donation_handler' | 'player';
 
 export const env = {
   port: Number(process.env.PORT || 8080),
@@ -43,5 +44,6 @@ export function getAccessTier(role: StaffRole | null): AccessTier | null {
   if (!role) return null;
   if (SUPERADMIN_ROLES.includes(role)) return 'superadmin';
   if (role === 'donation_handler') return 'donation_handler';
+  if (role === 'member') return 'player';
   return 'staff';
 }

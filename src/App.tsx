@@ -14,6 +14,9 @@ const LeaderboardPage = lazy(() =>
 const PatchNotesPage = lazy(() =>
   import('./pages/PatchNotesPage').then((m) => ({ default: m.PatchNotesPage }))
 );
+const IdeasPage = lazy(() =>
+  import('./pages/IdeasPage').then((m) => ({ default: m.IdeasPage }))
+);
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
 );
@@ -64,6 +67,9 @@ function RequireStaff({ children }: { children: ReactNode }) {
     );
   }
   if (!user) return <Navigate to="/login" replace />;
+  if (user.accessTier === 'player') {
+    return <Navigate to="/ideas" replace />;
+  }
   if (user.accessTier === 'donation_handler') {
     return <Navigate to="/panel/admin/donation" replace />;
   }
@@ -80,6 +86,7 @@ function RequireCmsAccess({ children }: { children: ReactNode }) {
     );
   }
   if (!user) return <Navigate to="/login" replace />;
+  if (user.accessTier === 'player') return <Navigate to="/ideas" replace />;
   if (user.accessTier !== 'superadmin' && user.accessTier !== 'donation_handler') {
     return <Navigate to="/panel/reports" replace />;
   }
@@ -96,6 +103,7 @@ function RequireSuperadmin({ children }: { children: ReactNode }) {
     );
   }
   if (!user) return <Navigate to="/login" replace />;
+  if (user.accessTier === 'player') return <Navigate to="/ideas" replace />;
   if (user.accessTier === 'donation_handler') {
     return <Navigate to="/panel/admin/donation" replace />;
   }
@@ -113,6 +121,7 @@ function PanelIndexRedirect() {
     );
   }
   if (!user) return <Navigate to="/login" replace />;
+  if (user.accessTier === 'player') return <Navigate to="/ideas" replace />;
   if (user.accessTier === 'donation_handler') {
     return <Navigate to="/panel/admin/donation" replace />;
   }
@@ -134,6 +143,7 @@ export default function App() {
             <Route path="/" element={<LandingPage />} />
             <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route path="/patch-notes" element={<PatchNotesPage />} />
+            <Route path="/ideas" element={<IdeasPage />} />
             <Route path="/donation" element={<DonationPage />} />
             <Route path="/login" element={<LoginPage />} />
 

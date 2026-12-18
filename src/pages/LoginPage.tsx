@@ -30,6 +30,8 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const errorCode = params.get('error');
+  const rawNext = params.get('next') || '';
+  const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '';
 
   useEffect(() => {
     void fetchConfig();
@@ -37,11 +39,19 @@ export function LoginPage() {
 
   useEffect(() => {
     if (user) {
-      navigate(user.accessTier === 'donation_handler' ? '/panel/admin/donation' : '/panel/reports', {
-        replace: true,
-      });
+      const defaultDest =
+        user.accessTier === 'player'
+          ? '/ideas'
+          : user.accessTier === 'donation_handler'
+            ? '/panel/admin/donation'
+            : '/panel/reports';
+      const target =
+        safeNext && !(user.accessTier === 'player' && safeNext.startsWith('/panel'))
+          ? safeNext
+          : defaultDest;
+      navigate(target, { replace: true });
     }
-  }, [user, navigate]);
+  }, [user, navigate, safeNext]);
 
   useGSAP(
     () => {
@@ -81,7 +91,13 @@ export function LoginPage() {
     try {
       await devLogin({ previewRole: role });
       pushToast({ tone: 'info', title: `Signed in with local dev role (${role})` });
-      navigate(role === 'donation_handler' ? '/panel/admin/donation' : '/panel/reports');
+      const dest =
+        role === 'member'
+          ? '/ideas'
+          : role === 'donation_handler'
+            ? '/panel/admin/donation'
+            : '/panel/reports';
+      navigate(safeNext && !(role === 'member' && safeNext.startsWith('/panel')) ? safeNext : dest);
     } catch (err) {
       pushToast({ tone: 'error', title: 'Sign-in failed', description: (err as Error).message });
     } finally {
@@ -101,10 +117,10 @@ export function LoginPage() {
                 className="mx-auto h-11 w-auto"
               />
               <h1 className="mt-4 text-2xl font-bold tracking-tight text-white">
-                Lumora Staff Portal
+                Lumora Discord Sign-In
               </h1>
               <p className="mt-2 text-sm text-white/66">
-                Multi-device Discord authentication with role-based access for Superadmins and Staff.
+                Sign in with your Lumora Discord account to submit and upvote community ideas, or access the Staff Portal if you hold a staff role.
               </p>
             </div>
 
@@ -130,11 +146,20 @@ export function LoginPage() {
                 <span className="font-semibold text-emerald-300">Staff Panel</span>
                 <span className="text-white/75">Admin, Helper</span>
               </div>
+              <div className="h-px bg-white/8" />
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-sky-300">Lumora Citizens</span>
+                <span className="text-white/75">Submit & Upvote Feature Ideas</span>
+              </div>
             </div>
 
             <div className="mt-6">
               <a
-                href="/api/auth/discord"
+                href={
+                  safeNext
+                    ? `/api/auth/discord?next=${encodeURIComponent(safeNext)}`
+                    : '/api/auth/discord'
+                }
                 className="lumora-liquid-button w-full py-3 text-sm font-medium"
               >
                 <span className="relative z-10 inline-flex items-center gap-2">
@@ -186,6 +211,7 @@ export function LoginPage() {
                     <option value="admin">Staff (Admin)</option>
                     <option value="helper">Staff (Helper)</option>
                     <option value="donation_handler">CMS Only (Donation Handler)</option>
+                    <option value="member">Lumora Citizen (Player)</option>
                   </select>
                   <LiquidButton
                     type="button"

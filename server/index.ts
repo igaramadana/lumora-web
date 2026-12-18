@@ -17,6 +17,7 @@ import cmsRoutes from './routes/cms.js';
 import donationRoutes from './routes/donation.js';
 import patchNotesRoutes from './routes/patchNotes.js';
 import devWorkspaceRoutes from './routes/devWorkspace.js';
+import ideasRoutes from './routes/ideas.js';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -60,6 +61,7 @@ app.use('/api/cms', cmsRoutes);
 app.use('/api/admin', donationRoutes);
 app.use('/api/admin/patch-notes', patchNotesRoutes);
 app.use('/api/dev-workspace', devWorkspaceRoutes);
+app.use('/api/ideas', ideasRoutes);
 
 // Serve built frontend in production
 const distDir = path.resolve(process.cwd(), 'dist');
