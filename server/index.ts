@@ -30,14 +30,13 @@ app.use(
 );
 app.use(express.json({ limit: '4mb' }));
 app.use(cookieParser());
-app.use(attachSession);
 
-// Uploaded media & payment proofs
+// Uploaded media & payment proofs (no DB session lookup required)
 const uploadsRoot = path.resolve(process.cwd(), 'uploads');
 fs.mkdirSync(uploadsRoot, { recursive: true });
 app.use('/uploads', express.static(uploadsRoot));
 
-// Health check
+// Health check (before session middleware so health probes stay isolated)
 app.get('/api/health', async (_req, res) => {
   try {
     const dbOk = await testDbConnection();
@@ -51,6 +50,9 @@ app.get('/api/health', async (_req, res) => {
     res.status(503).json({ ok: false, db: false, error: (err as Error).message });
   }
 });
+
+// Attach Discord web session only for API routes
+app.use('/api', attachSession);
 
 // API Routes
 app.use('/api/auth', authRoutes);
@@ -94,10 +96,20 @@ if (env.isProd && fs.existsSync(distDir)) {
 }
 
 // Global error handler
-app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error('[api:error]', err.message);
-  res.status(500).json({ ok: false, error: err.message || 'Terjadi kesalahan pada server.' });
-});
+app.use(
+  (
+    err: Error & { status?: number; statusCode?: number },
+    _req: express.Request,
+    res: express.Response,
+    _next: express.NextFunction
+  ) => {
+    const status = err.status || err.statusCode || 500;
+    if (status >= 500) {
+      console.error('[api:error]', err.message);
+    }
+    res.status(status).json({ ok: false, error: err.message || 'Internal server error.' });
+  }
+);
 
 const server = http.createServer(app);
 server.on('upgrade', (req, socket, head) => {

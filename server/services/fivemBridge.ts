@@ -34,6 +34,7 @@ class FiveMBridgeHub {
   private fivemPingTimer: NodeJS.Timeout | null = null;
   private panelClients = new Set<WebSocket>();
   private pendingCommands = new Map<string, PendingCommand>();
+  private syncingShifts = false;
 
   public connected = false;
   public lastHeartbeatAt: string | null = null;
@@ -241,6 +242,8 @@ class FiveMBridgeHub {
    * Reconciles active staff shifts if FiveM restarted or missed a disconnect event.
    */
   private async syncHeartbeatStaffShifts(players: OnlinePlayerSnapshot[]) {
+    if (this.syncingShifts) return;
+    this.syncingShifts = true;
     try {
       const db = getDbPool();
       const activeStaffDiscordIds = new Set<string>();
@@ -302,6 +305,8 @@ class FiveMBridgeHub {
       }
     } catch {
       // Non-fatal background sync
+    } finally {
+      this.syncingShifts = false;
     }
   }
 
