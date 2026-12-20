@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { RowDataPacket } from 'mysql2';
-import { env, type StaffRole } from '../config/env.js';
+import { env, getAccessTier, type StaffRole } from '../config/env.js';
 import { getDbPool } from '../db/pool.js';
 import {
   buildAvatarUrl,
@@ -198,8 +198,46 @@ router.post('/dev-login', async (req, res) => {
   }
 });
 
-router.get('/me', (req: AuthedRequest, res) => {
-  res.json({ ok: true, user: req.user || null });
+const roleRefreshCooldown = new Map<string, number>();
+
+router.get('/me', async (req: AuthedRequest, res) => {
+  const user = req.user || null;
+  if (!user) {
+    res.json({ ok: true, user: null });
+    return;
+  }
+
+  // Automatically re-sync live Discord Guild role every 2 minutes so newly promoted
+  // Developers/Staff get access on page refresh without needing to sign out first.
+  const isRealDiscordUser = !user.discordId.startsWith('9000000000000000');
+  const lastCheck = roleRefreshCooldown.get(user.discordId) || 0;
+  if (isRealDiscordUser && Date.now() - lastCheck > 120_000 && env.discord.botToken && env.discord.guildId) {
+    roleRefreshCooldown.set(user.discordId, Date.now());
+    try {
+      const member = await fetchGuildMember(user.discordId);
+      if (member) {
+        const freshRole: StaffRole = resolveStaffRoleFromRoleIds(member.roles) || 'member';
+        const freshTier = getAccessTier(freshRole);
+        const freshName = member.nick || member.user?.global_name || user.globalName;
+        if (freshTier && (freshRole !== user.staffRole || freshTier !== user.accessTier || freshName !== user.globalName)) {
+          const db = getDbPool();
+          await db.query(
+            `UPDATE lumora_web_sessions
+             SET staff_role = ?, access_tier = ?, global_name = ?
+             WHERE id = ?`,
+            [freshRole, freshTier, freshName, user.sessionId]
+          );
+          user.staffRole = freshRole;
+          user.accessTier = freshTier;
+          user.globalName = freshName;
+        }
+      }
+    } catch {
+      // Non-fatal: keep existing session role if Discord API is temporarily unavailable
+    }
+  }
+
+  res.json({ ok: true, user });
 });
 
 router.post('/logout', async (req: AuthedRequest, res) => {

@@ -3,7 +3,11 @@ import { z } from 'zod';
 import type { RowDataPacket } from 'mysql2';
 import { getDbPool } from '../db/pool.js';
 import { requireStaff, requireSuperadmin, type AuthedRequest } from '../middleware/auth.js';
-import { buildStaffKpiAnalytics, resolveKpiRange } from '../services/staffKpi.js';
+import {
+  buildStaffKpiAnalytics,
+  invalidateKpiCaches,
+  resolveKpiRange,
+} from '../services/staffKpi.js';
 import { getStaffLeaderboard } from '../services/leaderboards.js';
 import { fivemBridge } from '../services/fivemBridge.js';
 
@@ -167,6 +171,7 @@ router.put('/kpi/config', requireSuperadmin, async (req: AuthedRequest, res) => 
       ]
     );
 
+    invalidateKpiCaches();
     res.json({ ok: true, config: d });
   } catch (err) {
     res.status(500).json({ ok: false, error: (err as Error).message });
@@ -192,6 +197,7 @@ router.post('/shifts/:id/close', requireSuperadmin, async (req, res) => {
       [shiftId]
     );
 
+    invalidateKpiCaches();
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ ok: false, error: (err as Error).message });

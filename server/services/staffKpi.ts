@@ -42,13 +42,37 @@ export interface DailyActivityPoint {
   activeStaff: number;
 }
 
+export interface KpiRangeOptions {
+  days?: number;
+  from?: string;
+  to?: string;
+}
+
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// Lightweight in-memory caches to avoid hammering remote MariaDB on every tab switch
+let cachedKpiConfig: { value: KpiConfig; expiresAt: number } | null = null;
+let cachedIdMap: { value: Map<string, string>; expiresAt: number } | null = null;
+const cachedAnalytics = new Map<
+  string,
+  { value: Awaited<ReturnType<typeof computeStaffKpiAnalytics>>; expiresAt: number }
+>();
+
+export function invalidateKpiCaches(): void {
+  cachedKpiConfig = null;
+  cachedAnalytics.clear();
+}
+
 export async function getKpiConfig(): Promise<KpiConfig> {
+  if (cachedKpiConfig && cachedKpiConfig.expiresAt > Date.now()) {
+    return cachedKpiConfig.value;
+  }
   const db = getDbPool();
   const [rows] = await db.query<RowDataPacket[]>(
     'SELECT * FROM lumora_kpi_config WHERE id = 1 LIMIT 1'
   );
   const r = rows[0];
-  return {
+  const cfg: KpiConfig = {
     targetWeeklyHours: Number(r?.target_weekly_hours ?? 14),
     targetWeeklyReports: Number(r?.target_weekly_reports ?? 15),
     weightHours: Number(r?.weight_hours ?? 50),
@@ -58,15 +82,26 @@ export async function getKpiConfig(): Promise<KpiConfig> {
     tierBMinScore: Number(r?.tier_b_min_score ?? 65),
     basePayrollIdr: Number(r?.base_payroll_idr ?? 0),
   };
+  cachedKpiConfig = { value: cfg, expiresAt: Date.now() + 60_000 };
+  return cfg;
 }
 
-export interface KpiRangeOptions {
-  days?: number;
-  from?: string;
-  to?: string;
+async function getIdentifierToDiscordMap(): Promise<Map<string, string>> {
+  if (cachedIdMap && cachedIdMap.expiresAt > Date.now()) {
+    return cachedIdMap.value;
+  }
+  const db = getDbPool();
+  const [idMapRows] = await db.query<RowDataPacket[]>(
+    'SELECT player_id, discord FROM player_identifiers WHERE discord IS NOT NULL'
+  );
+  const map = new Map<string, string>();
+  for (const r of idMapRows) {
+    const clean = String(r.discord).replace(/^discord:/, '');
+    if (clean) map.set(String(r.player_id), clean);
+  }
+  cachedIdMap = { value: map, expiresAt: Date.now() + 5 * 60_000 };
+  return map;
 }
-
-const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function toDateString(d: Date): string {
   const y = d.getFullYear();
@@ -98,7 +133,6 @@ export function resolveKpiRange(opts: KpiRangeOptions): {
     const rawDays = Math.floor((endMs - startMs) / 86400000) + 1;
     const clampedDays = Math.min(180, Math.max(1, rawDays));
 
-    // If user selected >180 days, clamp start date to 180 days before end date
     if (rawDays > 180) {
       const clampedStart = new Date(endMs - 179 * 86400000);
       startStr = clampedStart.toISOString().slice(0, 10);
@@ -130,56 +164,42 @@ export function resolveKpiRange(opts: KpiRangeOptions): {
   };
 }
 
-export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
-  const range = resolveKpiRange(typeof input === 'number' ? { days: input } : input);
+async function computeStaffKpiAnalytics(range: ReturnType<typeof resolveKpiRange>) {
   const { fromDate, toDate, rangeStartSql, rangeEndSql, periodDays, isCustomRange } = range;
 
   const db = getDbPool();
-  const config = await getKpiConfig();
+  const [config, identifierToDiscord] = await Promise.all([
+    getKpiConfig(),
+    getIdentifierToDiscordMap(),
+  ]);
+
   const periodFactor = periodDays / 7;
   const targetPeriodHours = Math.max(1, config.targetWeeklyHours * periodFactor);
   const targetPeriodReports = Math.max(1, config.targetWeeklyReports * periodFactor);
   const targetActiveDays = Math.max(1, Math.min(periodDays, Math.round(5 * periodFactor)));
 
-  // Run independent read queries in parallel for fast response times
-  const [
-    [shiftRows],
-    [idMapRows],
-    [reportRows],
-    [replyRows],
-    [dailyShiftRows],
-    [dailyReportRows],
-    [shiftCountRows],
-    [recentShifts],
-  ] = await Promise.all([
+  // Only 3 lean queries total (instead of 8+ concurrent queries) to keep remote MariaDB latency fast & reliable
+  const [[rawShifts], [reportRows], [replyRows]] = await Promise.all([
     db.query<RowDataPacket[]>(
-      `SELECT
-         discord_id,
-         SUBSTRING_INDEX(GROUP_CONCAT(staff_name ORDER BY clock_in_at DESC SEPARATOR '||'), '||', 1) AS staff_name,
-         SUBSTRING_INDEX(GROUP_CONCAT(staff_role ORDER BY clock_in_at DESC SEPARATOR '||'), '||', 1) AS staff_role,
-         SUM(
-           CASE
-             WHEN clock_out_at IS NULL THEN GREATEST(duration_sec, TIMESTAMPDIFF(SECOND, clock_in_at, CURRENT_TIMESTAMP))
-             ELSE duration_sec
-           END
-         ) AS total_sec,
-         COUNT(*) AS shift_count,
-         COUNT(DISTINCT DATE(clock_in_at)) AS active_days,
-         MAX(CASE WHEN clock_out_at IS NULL THEN clock_in_at ELSE NULL END) AS active_started_at
+      `SELECT id, discord_id, staff_name, staff_role, citizenid, server_id, clock_in_at, clock_out_at,
+              DATE_FORMAT(clock_in_at, '%Y-%m-%d') AS clock_in_day,
+              CASE
+                WHEN clock_out_at IS NULL THEN GREATEST(duration_sec, TIMESTAMPDIFF(SECOND, clock_in_at, CURRENT_TIMESTAMP))
+                ELSE duration_sec
+              END AS live_duration_sec,
+              end_reason
        FROM lumora_staff_shifts
        WHERE clock_in_at >= ? AND clock_in_at <= ?
-       GROUP BY discord_id`,
+       ORDER BY clock_in_at DESC`,
       [rangeStartSql, rangeEndSql]
     ),
     db.query<RowDataPacket[]>(
-      'SELECT player_id, discord FROM player_identifiers WHERE discord IS NOT NULL'
-    ),
-    db.query<RowDataPacket[]>(
-      `SELECT id, claimed_by, claimed_by_name, status, created_at, resolved_at
+      `SELECT id, claimed_by, status, created_at, resolved_at,
+              DATE_FORMAT(resolved_at, '%Y-%m-%d') AS resolved_day
        FROM reports
-       WHERE updated_at >= ? AND updated_at <= ?
-         AND claimed_by IS NOT NULL`,
-      [rangeStartSql, rangeEndSql]
+       WHERE (updated_at >= ? AND updated_at <= ? AND claimed_by IS NOT NULL)
+          OR (status = 'resolved' AND resolved_at >= ? AND resolved_at <= ?)`,
+      [rangeStartSql, rangeEndSql, rangeStartSql, rangeEndSql]
     ),
     db.query<RowDataPacket[]>(
       `SELECT sender_id, COUNT(*) AS cnt
@@ -189,64 +209,79 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
        GROUP BY sender_id`,
       [rangeStartSql, rangeEndSql]
     ),
-    db.query<RowDataPacket[]>(
-      `SELECT
-         DATE_FORMAT(clock_in_at, '%Y-%m-%d') AS day,
-         ROUND(SUM(
-           CASE
-             WHEN clock_out_at IS NULL THEN GREATEST(duration_sec, TIMESTAMPDIFF(SECOND, clock_in_at, CURRENT_TIMESTAMP))
-             ELSE duration_sec
-           END
-         ) / 3600, 2) AS shift_hours,
-         COUNT(DISTINCT discord_id) AS active_staff
-       FROM lumora_staff_shifts
-       WHERE clock_in_at >= ? AND clock_in_at <= ?
-       GROUP BY DATE_FORMAT(clock_in_at, '%Y-%m-%d')
-       ORDER BY day ASC`,
-      [rangeStartSql, rangeEndSql]
-    ),
-    db.query<RowDataPacket[]>(
-      `SELECT
-         DATE_FORMAT(resolved_at, '%Y-%m-%d') AS day,
-         COUNT(*) AS resolved_count
-       FROM reports
-       WHERE status = 'resolved'
-         AND resolved_at >= ? AND resolved_at <= ?
-       GROUP BY DATE_FORMAT(resolved_at, '%Y-%m-%d')`,
-      [rangeStartSql, rangeEndSql]
-    ),
-    db.query<RowDataPacket[]>(
-      `SELECT COUNT(*) AS cnt FROM lumora_staff_shifts WHERE clock_in_at >= ? AND clock_in_at <= ?`,
-      [rangeStartSql, rangeEndSql]
-    ),
-    db.query<RowDataPacket[]>(
-      `SELECT id, discord_id, staff_name, staff_role, citizenid, server_id, clock_in_at, clock_out_at,
-              CASE
-                WHEN clock_out_at IS NULL THEN GREATEST(duration_sec, TIMESTAMPDIFF(SECOND, clock_in_at, CURRENT_TIMESTAMP))
-                ELSE duration_sec
-              END AS live_duration_sec,
-              end_reason
-       FROM lumora_staff_shifts
-       WHERE clock_in_at >= ? AND clock_in_at <= ?
-       ORDER BY clock_in_at DESC
-       LIMIT 500`,
-      [rangeStartSql, rangeEndSql]
-    ),
   ]);
 
-  // Map player_identifiers (citizenid -> discord_id) so in-game claims & web claims match the same staff
-  const identifierToDiscord = new Map<string, string>();
-  for (const r of idMapRows) {
-    const clean = String(r.discord).replace(/^discord:/, '');
-    if (clean) identifierToDiscord.set(String(r.player_id), clean);
+  // 1. Aggregate shifts per staff and per day in memory from the single shifts query
+  const staffAggMap = new Map<
+    string,
+    {
+      discordId: string;
+      staffName: string;
+      staffRole: StaffRole;
+      totalSec: number;
+      shiftCount: number;
+      activeDays: Set<string>;
+      activeStartedAt: string | null;
+    }
+  >();
+
+  const dailyShiftSecMap = new Map<string, number>();
+  const dailyStaffSetMap = new Map<string, Set<string>>();
+
+  for (const s of rawShifts) {
+    const discordId = String(s.discord_id);
+    const sec = Math.max(0, Number(s.live_duration_sec || 0));
+    const dayKey = String(s.clock_in_day || new Date(s.clock_in_at).toISOString().slice(0, 10));
+    const isActive = s.clock_out_at === null;
+    const clockInIso = new Date(s.clock_in_at).toISOString();
+
+    let agg = staffAggMap.get(discordId);
+    if (!agg) {
+      // Because rawShifts is ordered by clock_in_at DESC, the first row seen has the latest name & role
+      agg = {
+        discordId,
+        staffName: String(s.staff_name),
+        staffRole: s.staff_role as StaffRole,
+        totalSec: 0,
+        shiftCount: 0,
+        activeDays: new Set<string>(),
+        activeStartedAt: null,
+      };
+      staffAggMap.set(discordId, agg);
+    }
+
+    agg.totalSec += sec;
+    agg.shiftCount += 1;
+    agg.activeDays.add(dayKey);
+    if (isActive && !agg.activeStartedAt) {
+      agg.activeStartedAt = clockInIso;
+    }
+
+    dailyShiftSecMap.set(dayKey, (dailyShiftSecMap.get(dayKey) || 0) + sec);
+    let staffOnDay = dailyStaffSetMap.get(dayKey);
+    if (!staffOnDay) {
+      staffOnDay = new Set<string>();
+      dailyStaffSetMap.set(dayKey, staffOnDay);
+    }
+    staffOnDay.add(discordId);
   }
 
+  // 2. Aggregate reports per staff and resolved counts per day
   const reportStats = new Map<
     string,
     { claimed: number; resolved: number; resolveMinutesTotal: number; resolveSamples: number }
   >();
+  const reportByDay = new Map<string, number>();
 
   for (const r of reportRows) {
+    if (r.status === 'resolved' && r.resolved_day) {
+      const dayKey = String(r.resolved_day);
+      if (dayKey >= fromDate && dayKey <= toDate) {
+        reportByDay.set(dayKey, (reportByDay.get(dayKey) || 0) + 1);
+      }
+    }
+
+    if (!r.claimed_by) continue;
     const rawClaimer = String(r.claimed_by);
     const discordKey = rawClaimer.startsWith('discord:')
       ? rawClaimer.replace(/^discord:/, '')
@@ -273,6 +308,7 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
     reportStats.set(discordKey, bucket);
   }
 
+  // 3. Admin reply counts per staff
   const replyMap = new Map<string, number>();
   for (const r of replyRows) {
     const rawSender = String(r.sender_id);
@@ -282,12 +318,16 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
     replyMap.set(key, (replyMap.get(key) || 0) + Number(r.cnt || 0));
   }
 
-  const staffList: StaffKpiRow[] = shiftRows.map((row) => {
-    const discordId = String(row.discord_id);
-    const totalSec = Math.max(0, Number(row.total_sec || 0));
-    const totalHours = Number((totalSec / 3600).toFixed(2));
-    const activeDays = Number(row.active_days || 0);
-    const rStats = reportStats.get(discordId) || {
+  // 4. Build scored staff list
+  const totalWeight = Math.max(
+    1,
+    config.weightHours + config.weightReports + config.weightConsistency
+  );
+
+  const staffList: StaffKpiRow[] = Array.from(staffAggMap.values()).map((agg) => {
+    const totalHours = Number((agg.totalSec / 3600).toFixed(2));
+    const activeDays = agg.activeDays.size;
+    const rStats = reportStats.get(agg.discordId) || {
       claimed: 0,
       resolved: 0,
       resolveMinutesTotal: 0,
@@ -298,10 +338,6 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
     const reportsScore = Math.min(100, Math.round((rStats.resolved / targetPeriodReports) * 100));
     const consistencyScore = Math.min(100, Math.round((activeDays / targetActiveDays) * 100));
 
-    const totalWeight = Math.max(
-      1,
-      config.weightHours + config.weightReports + config.weightConsistency
-    );
     const kpiScore = Math.round(
       (hoursScore * config.weightHours +
         reportsScore * config.weightReports +
@@ -317,16 +353,14 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
       config.basePayrollIdr > 0 ? Math.round(config.basePayrollIdr * multiplier) : 0;
 
     return {
-      discordId,
-      staffName: String(row.staff_name),
-      staffRole: row.staff_role as StaffRole,
-      isOnShift: Boolean(row.active_started_at),
-      activeShiftStartedAt: row.active_started_at
-        ? new Date(row.active_started_at).toISOString()
-        : null,
-      totalShiftSec: totalSec,
+      discordId: agg.discordId,
+      staffName: agg.staffName,
+      staffRole: agg.staffRole,
+      isOnShift: Boolean(agg.activeStartedAt),
+      activeShiftStartedAt: agg.activeStartedAt,
+      totalShiftSec: agg.totalSec,
       totalShiftHours: totalHours,
-      shiftCount: Number(row.shift_count || 0),
+      shiftCount: agg.shiftCount,
       activeDays,
       reportsClaimed: rStats.claimed,
       reportsResolved: rStats.resolved,
@@ -334,7 +368,7 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
         rStats.resolveSamples > 0
           ? Number((rStats.resolveMinutesTotal / rStats.resolveSamples).toFixed(1))
           : null,
-      webRepliesCount: replyMap.get(discordId) || 0,
+      webRepliesCount: replyMap.get(agg.discordId) || 0,
       hoursScore,
       reportsScore,
       consistencyScore,
@@ -346,34 +380,21 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
 
   staffList.sort((a, b) => b.kpiScore - a.kpiScore || b.totalShiftSec - a.totalShiftSec);
 
-  const reportByDay = new Map<string, number>();
-  for (const r of dailyReportRows) {
-    reportByDay.set(String(r.day), Number(r.resolved_count || 0));
-  }
-
-  const dailyMap = new Map<string, DailyActivityPoint>();
+  // 5. Daily activity trend points across [fromDate..toDate]
+  const dailyTrend: DailyActivityPoint[] = [];
   const startUtcMs = Date.parse(`${fromDate}T00:00:00Z`);
   for (let i = 0; i < periodDays; i++) {
     const key = new Date(startUtcMs + i * 86400000).toISOString().slice(0, 10);
-    dailyMap.set(key, {
+    const sec = dailyShiftSecMap.get(key) || 0;
+    dailyTrend.push({
       date: key,
-      shiftHours: 0,
+      shiftHours: Number((sec / 3600).toFixed(2)),
       reportsResolved: reportByDay.get(key) || 0,
-      activeStaff: 0,
+      activeStaff: dailyStaffSetMap.get(key)?.size || 0,
     });
   }
 
-  for (const r of dailyShiftRows) {
-    const key = String(r.day);
-    const existing = dailyMap.get(key);
-    if (existing) {
-      existing.shiftHours = Number(r.shift_hours || 0);
-      existing.activeStaff = Number(r.active_staff || 0);
-    }
-  }
-
-  const totalShiftsInRange = Number(shiftCountRows[0]?.cnt || 0);
-
+  const totalShiftsInRange = rawShifts.length;
   const totalHoursAll = Number(
     staffList.reduce((acc, s) => acc + s.totalShiftHours, 0).toFixed(2)
   );
@@ -402,8 +423,8 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
       totalEstimatedPayrollIdr: staffList.reduce((acc, s) => acc + s.estimatedPayrollIdr, 0),
     },
     staff: staffList,
-    dailyTrend: Array.from(dailyMap.values()),
-    recentShifts: recentShifts.map((s) => ({
+    dailyTrend,
+    recentShifts: rawShifts.slice(0, 500).map((s) => ({
       id: Number(s.id),
       discordId: String(s.discord_id),
       staffName: String(s.staff_name),
@@ -416,4 +437,21 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
       endReason: String(s.end_reason || 'active'),
     })),
   };
+}
+
+export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
+  const range = resolveKpiRange(typeof input === 'number' ? { days: input } : input);
+  const cacheKey = `${range.fromDate}|${range.toDate}|${range.isCustomRange ? 'c' : 'p'}`;
+  const cached = cachedAnalytics.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
+
+  const result = await computeStaffKpiAnalytics(range);
+  cachedAnalytics.set(cacheKey, { value: result, expiresAt: Date.now() + 10_000 });
+  if (cachedAnalytics.size > 30) {
+    const oldestKey = cachedAnalytics.keys().next().value;
+    if (oldestKey) cachedAnalytics.delete(oldestKey);
+  }
+  return result;
 }

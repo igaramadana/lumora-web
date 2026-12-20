@@ -86,6 +86,7 @@ export function StaffKpiPage() {
 
   const [data, setData] = useState<StaffKpiAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [showConfig, setShowConfig] = useState(false);
   const [configDraft, setConfigDraft] = useState<StaffKpiConfig | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
@@ -103,6 +104,7 @@ export function StaffKpiPage() {
 
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await apiRequest<StaffKpiAnalyticsResponse>(`/api/staff/kpi?${queryParams}`);
       setData(res);
@@ -112,10 +114,12 @@ export function StaffKpiPage() {
         setDraftTo(res.toDate);
       }
     } catch (err) {
+      const msg = (err as Error).message || 'Unknown error while loading KPI analytics.';
+      setLoadError(msg);
       pushToast({
         tone: 'error',
         title: 'Failed to load Staff KPI',
-        description: (err as Error).message,
+        description: msg,
       });
     } finally {
       setLoading(false);
@@ -272,6 +276,26 @@ export function StaffKpiPage() {
       }
     >
       <div ref={kpiRootRef} className="space-y-6">
+        {loadError ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          >
+            <span>
+              <strong className="font-semibold text-white">Failed to load Staff KPI:</strong>{' '}
+              {loadError}
+            </span>
+            <GlassButton
+              type="button"
+              onClick={() => void loadAnalytics()}
+              className="px-3 py-1.5 text-xs"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry
+            </GlassButton>
+          </div>
+        ) : null}
+
         {/* Date Range & Quick Period Filter Bar */}
         <SpecularCard className="p-4">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">

@@ -1,7 +1,7 @@
 import mysql from 'mysql2/promise';
 import { env } from '../config/env.js';
 
-const DEFAULT_QUERY_TIMEOUT_MS = 15_000;
+const DEFAULT_QUERY_TIMEOUT_MS = 20_000;
 
 let pool: mysql.Pool | null = null;
 
@@ -18,7 +18,7 @@ function createHardenedPool(): mysql.Pool {
     // Keep below MariaDB wait_timeout (120s) so idle sockets close cleanly before the server drops them
     idleTimeout: 45_000,
     queueLimit: 0,
-    connectTimeout: 8_000,
+    connectTimeout: 12_000,
     enableKeepAlive: true,
     keepAliveInitialDelay: 10_000,
     timezone: 'Z',
