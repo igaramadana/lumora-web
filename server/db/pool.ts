@@ -1,7 +1,7 @@
 import mysql from 'mysql2/promise';
 import { env } from '../config/env.js';
 
-const DEFAULT_QUERY_TIMEOUT_MS = 5_000;
+const DEFAULT_QUERY_TIMEOUT_MS = 8_000;
 const MAX_TRANSIENT_RETRIES = 2;
 
 const RETRYABLE_CODES = new Set([
@@ -22,14 +22,15 @@ function createHardenedPool(): mysql.Pool {
 
   const created = mysql.createPool({
     uri: env.mysqlUrl,
+    compress: true,
     waitForConnections: true,
-    connectionLimit: 8,
+    connectionLimit: 6,
     maxIdle: 2,
     // Reap idle sockets quickly (10s) so intermediate cloud NAT/firewalls between
     // Railway and remote MariaDB cannot silently drop an idle socket before reuse.
     idleTimeout: 10_000,
     queueLimit: 0,
-    connectTimeout: 6_000,
+    connectTimeout: 8_000,
     enableKeepAlive: true,
     keepAliveInitialDelay: 5_000,
     timezone: 'Z',

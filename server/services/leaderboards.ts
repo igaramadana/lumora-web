@@ -211,7 +211,7 @@ export async function getPublicLeaderboards(limit = 25): Promise<PublicLeaderboa
 
 export async function getStaffLeaderboard(days: number, sortBy: 'kpi' | 'hours' | 'reports') {
   const safeDays = days === 0 ? 365 : Math.min(365, Math.max(1, Math.floor(days || 30)));
-  const analytics = await buildStaffKpiAnalytics(safeDays);
+  const analytics = await buildStaffKpiAnalytics({ days: safeDays, includeRecentShifts: false });
 
   const entries = [...analytics.staff].map((s) => ({
     discordId: s.discordId,
