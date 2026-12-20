@@ -290,12 +290,12 @@ export function LandingPage() {
             <div className="mx-auto max-w-[780px] text-center">
               <div className="hero-badge inline-flex items-center gap-2 rounded-full border border-violet-400/25 bg-violet-500/10 px-4 py-1.5 text-xs font-medium text-violet-200">
                 <Radio className="h-3.5 w-3.5 text-violet-300" />
-                <span>{hero?.badge || 'FiveM Roleplay Community · Qbox Framework'}</span>
+                <span>{hero?.badge || 'FiveM Serious Roleplay · Living City'}</span>
               </div>
 
               <h1 className="hero-title mt-6 text-4xl font-bold leading-[1.18] tracking-[-0.025em] text-white sm:text-5xl lg:text-[52px] lg:leading-[64px]">
                 <span className="hero-accent-gradient">{hero?.headlineAccent || 'Lumora Roleplay'}</span>{' '}
-                <span>{hero?.headlineRest || 'Serious storytelling powered by modern server infrastructure.'}</span>
+                <span>{hero?.headlineRest || 'Write your own story in a living, player-driven city.'}</span>
               </h1>
 
               <p className="hero-subtitle mx-auto mt-5 max-w-[680px] text-base leading-relaxed text-white/78 lg:text-[18px]">
@@ -340,19 +340,19 @@ export function LandingPage() {
                         className="h-5 w-auto"
                       />
                       <span className="font-mono text-xs font-medium text-white/80">
-                        lumora-roleplay · live telemetry
+                        Lumora Roleplay · Live City Status
                       </span>
                     </div>
                     <div className="flex items-center gap-2 text-xs">
                       {server?.bridgeConnected ? (
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 font-medium text-emerald-300">
                           <Wifi className="h-3.5 w-3.5" />
-                          Bridge Connected
+                          Server Online
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/8 px-2.5 py-0.5 font-medium text-white/70">
                           <WifiOff className="h-3.5 w-3.5" />
-                          Awaiting FiveM Bridge
+                          Checking Status
                         </span>
                       )}
                     </div>
@@ -369,9 +369,9 @@ export function LandingPage() {
                           />
                         </div>
                         <div>
-                          <p className="text-xs font-medium text-violet-300">FiveM Server Status</p>
+                          <p className="text-xs font-medium text-violet-300">FiveM Roleplay City</p>
                           <h2 className="text-xl font-semibold text-white">Lumora Roleplay</h2>
-                          <p className="text-xs text-white/60">Qbox Core, Discord Allowlist</p>
+                          <p className="text-xs text-white/60">Serious Roleplay · Community Driven</p>
                         </div>
                       </div>
 
@@ -379,13 +379,13 @@ export function LandingPage() {
                         <div className="rounded-xl border border-white/10 bg-[#141414] p-4">
                           <div className="flex items-center gap-2 text-xs text-white/60">
                             <Users className="h-3.5 w-3.5 text-violet-300" />
-                            <span>Players Online</span>
+                            <span>Citizens Online</span>
                           </div>
                           <p className="mt-2 font-mono text-2xl font-semibold tabular-nums text-white">
                             {server?.playerCount ?? 0}
                             <span className="text-sm font-normal text-white/45">
                               {' '}
-                              / {server?.maxSlots ?? 64}
+                              / {server?.maxSlots ?? 250}
                             </span>
                           </p>
                         </div>
@@ -405,35 +405,35 @@ export function LandingPage() {
                     <div className="grid gap-3 sm:grid-cols-2 lg:col-span-7">
                       <div className="rounded-xl border border-white/10 bg-[#121218] p-4">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-xs text-violet-300">/report to Web Desk</span>
-                          <MessageSquare className="h-4 w-4 text-white/50" />
+                          <span className="font-mono text-xs text-violet-300">City Life & Careers</span>
+                          <Users className="h-4 w-4 text-white/50" />
                         </div>
                         <p className="mt-3 text-sm font-semibold text-white">
-                          Reply to Reports Without Launching FiveM
+                          Factions, Player Venues & Civilian Jobs
                         </p>
                         <p className="mt-1.5 text-xs leading-relaxed text-white/64">
-                          Helpers and Admins can claim, inspect, and respond to live in-game player tickets directly from the web portal via our HMAC-authenticated WebSocket bridge.
+                          Join Law Enforcement or EMS, manage restaurants and nightlife clubs, or build your own crew in a dynamic, player-driven city.
                         </p>
                       </div>
 
                       <div className="rounded-xl border border-white/10 bg-[#121218] p-4">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-xs text-emerald-300">Auto Clock-In/Out</span>
-                          <Radio className="h-4 w-4 text-white/50" />
+                          <span className="font-mono text-xs text-emerald-300">Active Support</span>
+                          <MessageSquare className="h-4 w-4 text-white/50" />
                         </div>
                         <p className="mt-3 text-sm font-semibold text-white">
-                          Staff Shift Tracking & Payroll KPI
+                          Fast In-Game /report & Regular Updates
                         </p>
                         <p className="mt-1.5 text-xs leading-relaxed text-white/64">
-                          Duty sessions start and end automatically when staff enter or leave the city, feeding transparent payroll KPI analytics for Founders and Head Admins.
+                          Need assistance inside the city? Type /report anytime to reach active staff, and track every server release on our Patch Notes page.
                         </p>
                       </div>
 
                       <div className="rounded-xl border border-white/10 bg-[#121218] p-4 sm:col-span-2 flex flex-wrap items-center justify-between gap-4">
                         <div>
-                          <p className="text-xs font-medium text-white/60">Support Server Operations</p>
+                          <p className="text-xs font-medium text-white/60">Official Vehicle Showroom</p>
                           <p className="mt-0.5 text-sm font-semibold text-white">
-                            Explore the official vehicle donation catalog and track order status
+                            Explore custom donation vehicles and track your order status
                           </p>
                         </div>
                         <Link
@@ -442,7 +442,7 @@ export function LandingPage() {
                         >
                           <span className="relative z-10 inline-flex items-center gap-1.5">
                             <Car className="h-3.5 w-3.5 text-violet-300" />
-                            Open Catalog
+                            Open Showroom
                           </span>
                         </Link>
                       </div>
@@ -454,15 +454,15 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* SEAMLESS INFINITE ECOSYSTEM MARQUEE */}
+        {/* SEAMLESS INFINITE CITY HIGHLIGHTS MARQUEE */}
         <section className="py-10">
           <div className="container-wrap">
             <div className="section-heading-reveal text-center">
               <h2 className="text-2xl font-semibold tracking-[-0.02em] text-white lg:text-[30px]">
-                Built on a battle-tested FiveM architecture
+                Everything that brings the city of Lumora to life
               </h2>
               <p className="mt-2 text-sm text-white/64">
-                Tightly synchronized across Qbox Core, Discord Guild permissions, and the Lumora Web Portal.
+                Discover whitelisted careers, custom venues, competitive leaderboards, and community-driven storylines.
               </p>
             </div>
 
@@ -507,23 +507,23 @@ export function LandingPage() {
                   <div className="pl-6 pt-2">
                     <div className="rounded-tl-2xl border-t border-l border-white/10 bg-[#0F0F0F] p-5">
                       <div className="flex items-center justify-between border-b border-white/8 pb-3 text-xs">
-                        <span className="font-mono text-white/80">Ticket #104 · Technical Support</span>
+                        <span className="font-mono text-white/80">In-Game /report · Citizen Support</span>
                         <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-300">
-                          Web Bridge Live
+                          Staff Active
                         </span>
                       </div>
                       <div className="mt-4 space-y-2.5 text-xs">
                         <div className="max-w-[82%] rounded-xl border border-white/8 bg-[#16161d] p-3 text-white/80">
                           <span className="block text-[11px] font-semibold text-white/50">
-                            Citizen (In-Game)
+                            Citizen
                           </span>
                           My vehicle is stuck inside the central garage after reconnecting.
                         </div>
                         <div className="ml-auto max-w-[82%] rounded-xl border border-violet-400/25 bg-violet-500/12 p-3 text-violet-100">
                           <span className="block text-[11px] font-semibold text-violet-300">
-                            Lumora Staff [Web]
+                            Lumora Staff
                           </span>
-                          Claimed from the web desk. Please re-open the central garage in a moment and your vehicle will be cleared.
+                          On it. Please re-open the central garage in a moment and your vehicle will be cleared.
                         </div>
                       </div>
                     </div>
@@ -683,7 +683,7 @@ export function LandingPage() {
                   No donation vehicles have been published yet.
                 </p>
                 <p className="mt-1 text-xs text-white/60">
-                  Founders, Developers, and Head Admins can add vehicles from the Donation CMS panel.
+                  Check back soon as new custom vehicles are added to the Lumora city showroom.
                 </p>
               </div>
             )}

@@ -68,97 +68,97 @@ export interface LandingCmsData {
 export const DEFAULT_LANDING_CMS: LandingCmsData = {
   announcement: {
     enabled: true,
-    text: 'Lumora Roleplay allowlist applications are open through our official Discord community.',
+    text: 'Welcome to Lumora Roleplay. Citizen applications and city events are open in our official Discord.',
     linkLabel: 'Join Discord',
     linkUrl: 'https://discord.gg/lumorarp',
   },
   hero: {
-    badge: 'FiveM Roleplay Community · Qbox Framework',
+    badge: 'FiveM Serious Roleplay · Living City',
     headlineAccent: 'Lumora Roleplay',
-    headlineRest: 'Serious storytelling powered by modern server infrastructure.',
+    headlineRest: 'Write your own story in a living, player-driven city.',
     subtitle:
-      'Built on Qbox architecture with a monitored economy, real-time in-game to web staff report bridge, and a curated roleplay community.',
+      'Build a career, manage player-owned venues, compete in the PvP Arena and Fishing Masters, or make a name on the streets with a balanced economy and active community.',
     primaryCtaLabel: 'Connect to Server',
     primaryCtaUrl: 'https://cfx.re/',
-    secondaryCtaLabel: 'Browse Donation Catalog',
+    secondaryCtaLabel: 'Browse Vehicle Showroom',
     secondaryCtaUrl: '/donation',
     connectUrl: 'https://cfx.re/',
     discordUrl: 'https://discord.gg/lumorarp',
-    maxSlots: 64,
+    maxSlots: 250,
   },
   ecosystemItems: [
-    { label: 'Qbox Core', category: 'Framework' },
-    { label: 'ox_inventory', category: 'Inventory' },
-    { label: 'pma-voice', category: 'Voice' },
-    { label: 'Lumora Report v2', category: 'Support' },
-    { label: 'Discord Role Sync', category: 'Auth' },
-    { label: 'Economy Monitor', category: 'Balance' },
-    { label: 'Custom Vehicles', category: 'Catalog' },
-    { label: 'Staff Shift KPI', category: 'Operations' },
+    { label: 'Law Enforcement & EMS', category: 'Whitelisted' },
+    { label: 'Player-Owned Venues', category: 'Business' },
+    { label: 'PvP Combat Arena', category: 'Competitive' },
+    { label: 'Fishing Masters & Fishdex', category: 'Lifestyle' },
+    { label: 'Billiards & Nightlife', category: 'Hangouts' },
+    { label: 'Custom Showroom Vehicles', category: 'Vehicles' },
+    { label: 'Player-Driven Economy', category: 'Progression' },
+    { label: 'Active Staff Support', category: 'Community' },
   ],
   featuresSection: {
-    title: 'Engineered for seamless roleplay and responsive operations',
+    title: 'A living city crafted for unforgettable roleplay',
     subtitle:
-      'Every core system inside Lumora — from inventory handling and live web-to-game report resolution to economy balance — is crafted to keep stories flowing without friction.',
+      'Whether you patrol the streets, manage a restaurant, chase trophy catches by the coast, or rise with your crew, Lumora gives every citizen room to thrive.',
     cards: [
       {
-        id: 'report-bridge',
-        title: 'Live In-Game to Web Staff Report Bridge',
+        id: 'community-rp',
+        title: 'Serious Storytelling & Responsive In-Game Support',
         description:
-          'Players simply run /report inside the city. Staff can triage, claim, and reply either in-game or directly from the Lumora Web Portal in real time.',
-        tag: 'Real-Time Bridge',
+          'Character-driven roleplay backed by clear city guidelines, recurring community events, and an active staff team ready whenever you use /report in-game.',
+        tag: 'Community',
         size: 'large',
       },
       {
         id: 'economy',
-        title: 'Monitored & Balanced Economy',
+        title: 'Player-Owned Businesses & Balanced Economy',
         description:
-          'Cash flow and progression are continuously tracked so both legal careers and criminal arcs remain sustainable long term.',
-        tag: 'Server Balance',
+          'From restaurants, lounges, and mechanic shops to emergency services and civilian trades, every career feeds into a sustainable, player-driven economy.',
+        tag: 'Economy',
         size: 'standard',
       },
       {
-        id: 'whitelist',
-        title: 'Discord-Verified Allowlist & Roles',
+        id: 'activities',
+        title: 'PvP Arena, Fishing Masters & City Nightlife',
         description:
-          'Citizen allowlist and staff permissions stay synchronized directly with the official Lumora Discord Guild.',
-        tag: 'Allowlist',
+          'Climb the live PvP Arena standings, hunt world-record catches in Fishing Masters, or unwind with friends at custom venues and billiards tables.',
+        tag: 'Activities',
         size: 'standard',
       },
       {
-        id: 'qbox-perf',
-        title: 'Client Optimization & Stable Frame Times',
+        id: 'immersion',
+        title: 'Custom Interiors, Clothing & Smooth Performance',
         description:
-          'Resources are curated and tuned on Qbox and ox_lib to preserve smooth performance even in high-population zones.',
-        tag: 'Performance',
+          'Explore handcrafted city interiors, custom liveries, and curated assets tuned to keep your gameplay smooth even during peak city hours.',
+        tag: 'Immersion',
         size: 'standard',
       },
       {
         id: 'vehicle-catalog',
-        title: 'Transparent Vehicle Donation Catalog',
+        title: 'Curated Vehicle Showroom & Transparent Tracking',
         description:
-          'Every donation vehicle lists its official FiveM spawn code, category, stock availability, and verifiable order tracking code.',
-        tag: 'Donation',
+          'Support server operations through our official vehicle donation catalog with clear pricing, stock availability, and verifiable order tracking.',
+        tag: 'Showroom',
         size: 'standard',
       },
     ],
   },
   workflowSection: {
-    title: 'Four steps to enter the city of Lumora',
+    title: 'Four steps to start your life in Lumora',
     subtitle:
-      'Follow this quick onboarding path to connect your Discord identity and start your character arc.',
+      'New to the city? Follow this quick guide to join our Discord, complete verification, and create your character.',
     steps: [
       {
         number: '1',
         title: 'Join Lumora Discord',
         description:
-          'Enter our official Discord server to review city rules, character guidelines, and live community announcements.',
+          'Enter our official Discord community to read city rules, meet fellow citizens, and stay updated on city events.',
       },
       {
         number: '2',
-        title: 'Complete Allowlist Verification',
+        title: 'Complete Citizen Verification',
         description:
-          'Finish citizen verification so your Discord and Steam/FiveM identifiers sync automatically with the server.',
+          'Verify your Discord account in the server so you receive your citizen access and unlock community features.',
       },
       {
         number: '3',
@@ -168,9 +168,9 @@ export const DEFAULT_LANDING_CMS: LandingCmsData = {
       },
       {
         number: '4',
-        title: 'Build Your Story & Use /report',
+        title: 'Create Your Character & Story',
         description:
-          'Create lasting storylines in the city. If you ever need technical assistance, type /report to reach our staff team.',
+          'Choose your path in the city, meet factions or businesses, and type /report anytime if you need staff assistance.',
       },
     ],
   },
@@ -179,15 +179,15 @@ export const DEFAULT_LANDING_CMS: LandingCmsData = {
     accountNumber: 'Contact Founder or Head Admin for the active account number',
     accountHolder: 'Lumora Roleplay Management',
     qrisNote:
-      'Include your generated order code in the transfer note and upload your payment receipt for Superadmin verification.',
+      'Include your generated order code in the transfer note and upload your payment receipt for verification.',
     qrisImageUrl: '',
     deliveryNote:
-      'Vehicles are delivered to your character garage via CitizenID once verified by a Superadmin.',
+      'Vehicles are delivered to your character garage via CitizenID once verified by our management team.',
   },
   bottomCta: {
-    title: 'Ready to start your next chapter in Lumora Roleplay?',
+    title: 'Ready to begin your chapter in Lumora Roleplay?',
     subtitle:
-      'Join the official Discord community or explore our vehicle donation catalog to help support server operations.',
+      'Join our official Discord community, browse the latest patch notes, or share your ideas to help shape the city.',
     buttonLabel: 'Join Official Discord',
     buttonUrl: 'https://discord.gg/lumorarp',
   },

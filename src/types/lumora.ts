@@ -242,6 +242,10 @@ export interface StaffShiftRecord {
 
 export interface StaffKpiAnalyticsResponse {
   periodDays: number;
+  fromDate: string;
+  toDate: string;
+  isCustomRange: boolean;
+  totalShiftsInRange: number;
   bridge: {
     connected: boolean;
     playerCount: number;

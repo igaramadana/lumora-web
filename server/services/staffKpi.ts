@@ -60,16 +60,88 @@ export async function getKpiConfig(): Promise<KpiConfig> {
   };
 }
 
-export async function buildStaffKpiAnalytics(days: number) {
-  const safeDays = Math.min(90, Math.max(1, Math.floor(days || 7)));
+export interface KpiRangeOptions {
+  days?: number;
+  from?: string;
+  to?: string;
+}
+
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function toDateString(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function resolveKpiRange(opts: KpiRangeOptions): {
+  fromDate: string;
+  toDate: string;
+  rangeStartSql: string;
+  rangeEndSql: string;
+  periodDays: number;
+  isCustomRange: boolean;
+} {
+  const hasFrom = Boolean(opts.from && DATE_ONLY_RE.test(opts.from));
+  const hasTo = Boolean(opts.to && DATE_ONLY_RE.test(opts.to));
+
+  if (hasFrom && hasTo && opts.from && opts.to) {
+    let startStr = opts.from;
+    let endStr = opts.to;
+    if (startStr > endStr) {
+      [startStr, endStr] = [endStr, startStr];
+    }
+
+    const startMs = Date.parse(`${startStr}T00:00:00Z`);
+    const endMs = Date.parse(`${endStr}T00:00:00Z`);
+    const rawDays = Math.floor((endMs - startMs) / 86400000) + 1;
+    const clampedDays = Math.min(180, Math.max(1, rawDays));
+
+    // If user selected >180 days, clamp start date to 180 days before end date
+    if (rawDays > 180) {
+      const clampedStart = new Date(endMs - 179 * 86400000);
+      startStr = clampedStart.toISOString().slice(0, 10);
+    }
+
+    return {
+      fromDate: startStr,
+      toDate: endStr,
+      rangeStartSql: `${startStr} 00:00:00`,
+      rangeEndSql: `${endStr} 23:59:59`,
+      periodDays: clampedDays,
+      isCustomRange: true,
+    };
+  }
+
+  const safeDays = Math.min(90, Math.max(1, Math.floor(opts.days || 7)));
+  const now = new Date();
+  const endStr = toDateString(now);
+  const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (safeDays - 1));
+  const startStr = toDateString(startDate);
+
+  return {
+    fromDate: startStr,
+    toDate: endStr,
+    rangeStartSql: `${startStr} 00:00:00`,
+    rangeEndSql: `${endStr} 23:59:59`,
+    periodDays: safeDays,
+    isCustomRange: false,
+  };
+}
+
+export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
+  const range = resolveKpiRange(typeof input === 'number' ? { days: input } : input);
+  const { fromDate, toDate, rangeStartSql, rangeEndSql, periodDays, isCustomRange } = range;
+
   const db = getDbPool();
   const config = await getKpiConfig();
-  const periodFactor = safeDays / 7;
+  const periodFactor = periodDays / 7;
   const targetPeriodHours = Math.max(1, config.targetWeeklyHours * periodFactor);
   const targetPeriodReports = Math.max(1, config.targetWeeklyReports * periodFactor);
-  const targetActiveDays = Math.max(1, Math.min(safeDays, Math.round(5 * periodFactor)));
+  const targetActiveDays = Math.max(1, Math.min(periodDays, Math.round(5 * periodFactor)));
 
-  // 1. Shift aggregates per staff
+  // 1. Shift aggregates per staff within [rangeStartSql, rangeEndSql]
   const [shiftRows] = await db.query<RowDataPacket[]>(
     `SELECT
        discord_id,
@@ -85,9 +157,9 @@ export async function buildStaffKpiAnalytics(days: number) {
        COUNT(DISTINCT DATE(clock_in_at)) AS active_days,
        MAX(CASE WHEN clock_out_at IS NULL THEN clock_in_at ELSE NULL END) AS active_started_at
      FROM lumora_staff_shifts
-     WHERE clock_in_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)
+     WHERE clock_in_at >= ? AND clock_in_at <= ?
      GROUP BY discord_id`,
-    [safeDays]
+    [rangeStartSql, rangeEndSql]
   );
 
   // 2. Map player_identifiers (citizenid -> discord_id) so in-game claims & web claims match the same staff
@@ -104,9 +176,9 @@ export async function buildStaffKpiAnalytics(days: number) {
   const [reportRows] = await db.query<RowDataPacket[]>(
     `SELECT id, claimed_by, claimed_by_name, status, created_at, resolved_at
      FROM reports
-     WHERE updated_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)
+     WHERE updated_at >= ? AND updated_at <= ?
        AND claimed_by IS NOT NULL`,
-    [safeDays]
+    [rangeStartSql, rangeEndSql]
   );
 
   const reportStats = new Map<
@@ -146,9 +218,9 @@ export async function buildStaffKpiAnalytics(days: number) {
     `SELECT sender_id, COUNT(*) AS cnt
      FROM report_messages
      WHERE sender_type = 'admin'
-       AND created_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)
+       AND created_at >= ? AND created_at <= ?
      GROUP BY sender_id`,
-    [safeDays]
+    [rangeStartSql, rangeEndSql]
   );
   const replyMap = new Map<string, number>();
   for (const r of replyRows) {
@@ -223,7 +295,7 @@ export async function buildStaffKpiAnalytics(days: number) {
 
   staffList.sort((a, b) => b.kpiScore - a.kpiScore || b.totalShiftSec - a.totalShiftSec);
 
-  // 5. Daily activity trend chart
+  // 5. Daily activity trend chart across [fromDate..toDate]
   const [dailyShiftRows] = await db.query<RowDataPacket[]>(
     `SELECT
        DATE_FORMAT(clock_in_at, '%Y-%m-%d') AS day,
@@ -235,10 +307,10 @@ export async function buildStaffKpiAnalytics(days: number) {
        ) / 3600, 2) AS shift_hours,
        COUNT(DISTINCT discord_id) AS active_staff
      FROM lumora_staff_shifts
-     WHERE clock_in_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)
+     WHERE clock_in_at >= ? AND clock_in_at <= ?
      GROUP BY DATE_FORMAT(clock_in_at, '%Y-%m-%d')
      ORDER BY day ASC`,
-    [safeDays]
+    [rangeStartSql, rangeEndSql]
   );
 
   const [dailyReportRows] = await db.query<RowDataPacket[]>(
@@ -247,9 +319,9 @@ export async function buildStaffKpiAnalytics(days: number) {
        COUNT(*) AS resolved_count
      FROM reports
      WHERE status = 'resolved'
-       AND resolved_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)
+       AND resolved_at >= ? AND resolved_at <= ?
      GROUP BY DATE_FORMAT(resolved_at, '%Y-%m-%d')`,
-    [safeDays]
+    [rangeStartSql, rangeEndSql]
   );
 
   const reportByDay = new Map<string, number>();
@@ -258,9 +330,9 @@ export async function buildStaffKpiAnalytics(days: number) {
   }
 
   const dailyMap = new Map<string, DailyActivityPoint>();
-  for (let i = safeDays - 1; i >= 0; i--) {
-    const d = new Date(Date.now() - i * 86400000);
-    const key = d.toISOString().slice(0, 10);
+  const startUtcMs = Date.parse(`${fromDate}T00:00:00Z`);
+  for (let i = 0; i < periodDays; i++) {
+    const key = new Date(startUtcMs + i * 86400000).toISOString().slice(0, 10);
     dailyMap.set(key, {
       date: key,
       shiftHours: 0,
@@ -278,7 +350,13 @@ export async function buildStaffKpiAnalytics(days: number) {
     }
   }
 
-  // 6. Recent shift logs
+  // 6. Shift logs strictly within the selected date range (up to 500 entries)
+  const [shiftCountRows] = await db.query<RowDataPacket[]>(
+    `SELECT COUNT(*) AS cnt FROM lumora_staff_shifts WHERE clock_in_at >= ? AND clock_in_at <= ?`,
+    [rangeStartSql, rangeEndSql]
+  );
+  const totalShiftsInRange = Number(shiftCountRows[0]?.cnt || 0);
+
   const [recentShifts] = await db.query<RowDataPacket[]>(
     `SELECT id, discord_id, staff_name, staff_role, citizenid, server_id, clock_in_at, clock_out_at,
             CASE
@@ -287,8 +365,10 @@ export async function buildStaffKpiAnalytics(days: number) {
             END AS live_duration_sec,
             end_reason
      FROM lumora_staff_shifts
+     WHERE clock_in_at >= ? AND clock_in_at <= ?
      ORDER BY clock_in_at DESC
-     LIMIT 60`
+     LIMIT 500`,
+    [rangeStartSql, rangeEndSql]
   );
 
   const totalHoursAll = Number(
@@ -303,7 +383,11 @@ export async function buildStaffKpiAnalytics(days: number) {
   const targetMetCount = staffList.filter((s) => s.kpiScore >= config.tierAMinScore).length;
 
   return {
-    periodDays: safeDays,
+    periodDays,
+    fromDate,
+    toDate,
+    isCustomRange,
+    totalShiftsInRange,
     config,
     summary: {
       onShiftCount,

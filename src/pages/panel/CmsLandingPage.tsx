@@ -105,8 +105,8 @@ export function CmsLandingPage() {
           {(
             [
               { id: 'hero', label: 'Hero & Announcement' },
-              { id: 'features', label: 'Bento Features & Stack' },
-              { id: 'workflow', label: 'Onboarding Steps' },
+              { id: 'features', label: 'City Features & Highlights' },
+              { id: 'workflow', label: 'How to Join Steps' },
               { id: 'payment', label: 'Donation Transfer Info' },
               { id: 'footer', label: 'Bottom CTA & Footer' },
             ] as const
@@ -271,40 +271,151 @@ export function CmsLandingPage() {
                   />
                 </div>
               </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs text-white/70">Secondary CTA Label</label>
+                  <input
+                    type="text"
+                    value={cms.hero.secondaryCtaLabel}
+                    onChange={(e) =>
+                      setCms({ ...cms, hero: { ...cms.hero, secondaryCtaLabel: e.target.value } })
+                    }
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-white/70">Secondary CTA Path / URL</label>
+                  <input
+                    type="text"
+                    value={cms.hero.secondaryCtaUrl}
+                    onChange={(e) =>
+                      setCms({ ...cms, hero: { ...cms.hero, secondaryCtaUrl: e.target.value } })
+                    }
+                    className={inputCls}
+                  />
+                </div>
+              </div>
             </SpecularCard>
           </div>
         ) : null}
 
         {tab === 'features' ? (
-          <SpecularCard className="p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-base font-semibold text-white">Bento Feature Grid</h2>
-              <GlassButton
-                type="button"
-                className="px-3 py-1.5 text-xs"
-                onClick={() =>
-                  setCms({
-                    ...cms,
-                    featuresSection: {
-                      ...cms.featuresSection,
-                      cards: [
-                        ...cms.featuresSection.cards,
-                        {
-                          id: `feat-${Date.now()}`,
-                          title: 'New Feature',
-                          description: 'Short description of this Lumora server capability.',
-                          tag: 'Server',
-                          size: 'standard',
-                        },
+          <div className="space-y-6">
+            <SpecularCard className="p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-white">City Highlights Marquee</h2>
+                  <p className="mt-0.5 text-xs text-white/55">
+                    Scrolling roleplay highlights displayed below the hero banner (careers, venues, arenas, nightlife).
+                  </p>
+                </div>
+                <GlassButton
+                  type="button"
+                  className="px-3 py-1.5 text-xs"
+                  onClick={() =>
+                    setCms({
+                      ...cms,
+                      ecosystemItems: [
+                        ...cms.ecosystemItems,
+                        { label: 'New City Highlight', category: 'Lifestyle' },
                       ],
-                    },
-                  })
-                }
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add Card
-              </GlassButton>
-            </div>
+                    })
+                  }
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Highlight
+                </GlassButton>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {cms.ecosystemItems.map((item, idx) => (
+                  <div
+                    key={`${idx}-${item.category}`}
+                    className="rounded-xl border border-white/10 bg-[#0B0B0F] p-3.5 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[11px] text-violet-300">
+                        Highlight #{idx + 1}
+                      </span>
+                      {cms.ecosystemItems.length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCms({
+                              ...cms,
+                              ecosystemItems: cms.ecosystemItems.filter((_, i) => i !== idx),
+                            })
+                          }
+                          aria-label={`Delete highlight ${idx + 1}`}
+                          className="cursor-pointer text-rose-300 hover:text-rose-200"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                    <input
+                      type="text"
+                      value={item.label}
+                      onChange={(e) => {
+                        const next = [...cms.ecosystemItems];
+                        next[idx] = { ...item, label: e.target.value };
+                        setCms({ ...cms, ecosystemItems: next });
+                      }}
+                      placeholder="Highlight title"
+                      aria-label={`Highlight ${idx + 1} title`}
+                      className={inputCls}
+                    />
+                    <input
+                      type="text"
+                      value={item.category}
+                      onChange={(e) => {
+                        const next = [...cms.ecosystemItems];
+                        next[idx] = { ...item, category: e.target.value };
+                        setCms({ ...cms, ecosystemItems: next });
+                      }}
+                      placeholder="Category (e.g. Business)"
+                      aria-label={`Highlight ${idx + 1} category`}
+                      className={inputCls}
+                    />
+                  </div>
+                ))}
+              </div>
+            </SpecularCard>
+
+            <SpecularCard className="p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-semibold text-white">City Feature Cards</h2>
+                  <p className="mt-0.5 text-xs text-white/55">
+                    Showcase what makes Lumora Roleplay exciting for players.
+                  </p>
+                </div>
+                <GlassButton
+                  type="button"
+                  className="px-3 py-1.5 text-xs"
+                  onClick={() =>
+                    setCms({
+                      ...cms,
+                      featuresSection: {
+                        ...cms.featuresSection,
+                        cards: [
+                          ...cms.featuresSection.cards,
+                          {
+                            id: `feat-${Date.now()}`,
+                            title: 'New City Feature',
+                            description: 'Describe this roleplay activity or city experience.',
+                            tag: 'City Life',
+                            size: 'standard',
+                          },
+                        ],
+                      },
+                    })
+                  }
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Card
+                </GlassButton>
+              </div>
 
             <div className="grid gap-4 md:grid-cols-2">
               <div>
@@ -414,6 +525,7 @@ export function CmsLandingPage() {
               ))}
             </div>
           </SpecularCard>
+          </div>
         ) : null}
 
         {tab === 'workflow' ? (

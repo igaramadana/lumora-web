@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { RowDataPacket } from 'mysql2';
 import { getDbPool } from '../db/pool.js';
 import { requireStaff, requireSuperadmin, type AuthedRequest } from '../middleware/auth.js';
-import { buildStaffKpiAnalytics } from '../services/staffKpi.js';
+import { buildStaffKpiAnalytics, resolveKpiRange } from '../services/staffKpi.js';
 import { getStaffLeaderboard } from '../services/leaderboards.js';
 import { fivemBridge } from '../services/fivemBridge.js';
 
@@ -100,11 +100,13 @@ router.get('/leaderboard', async (req, res) => {
   }
 });
 
-// Superadmin: KPI & Payroll Analytics
+// Superadmin: KPI & Payroll Analytics (supports preset `days` OR custom `from` & `to` YYYY-MM-DD)
 router.get('/kpi', requireSuperadmin, async (req, res) => {
   try {
+    const from = typeof req.query.from === 'string' ? req.query.from.trim() : undefined;
+    const to = typeof req.query.to === 'string' ? req.query.to.trim() : undefined;
     const days = Number(req.query.days || 7);
-    const analytics = await buildStaffKpiAnalytics(days);
+    const analytics = await buildStaffKpiAnalytics({ days, from, to });
     res.json({
       ok: true,
       bridge: {
@@ -196,13 +198,16 @@ router.post('/shifts/:id/close', requireSuperadmin, async (req, res) => {
   }
 });
 
-// Superadmin: Export Payroll KPI as CSV
+// Superadmin: Export Payroll KPI Summary as CSV
 router.get('/kpi/export', requireSuperadmin, async (req, res) => {
   try {
+    const from = typeof req.query.from === 'string' ? req.query.from.trim() : undefined;
+    const to = typeof req.query.to === 'string' ? req.query.to.trim() : undefined;
     const days = Number(req.query.days || 30);
-    const analytics = await buildStaffKpiAnalytics(days);
+    const analytics = await buildStaffKpiAnalytics({ days, from, to });
 
     const headers = [
+      'Date Range',
       'Discord ID',
       'Staff Name',
       'Role',
@@ -223,10 +228,12 @@ router.get('/kpi/export', requireSuperadmin, async (req, res) => {
       return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
 
+    const rangeLabel = `${analytics.fromDate} to ${analytics.toDate}`;
     const lines = [
       headers.join(','),
       ...analytics.staff.map((s) =>
         [
+          rangeLabel,
           s.discordId,
           s.staffName,
           s.staffRole,
@@ -246,9 +253,92 @@ router.get('/kpi/export', requireSuperadmin, async (req, res) => {
       ),
     ];
 
-    const dateTag = new Date().toISOString().slice(0, 10);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="lumora-staff-kpi-${days}d-${dateTag}.csv"`);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="lumora-staff-kpi-${analytics.fromDate}_to_${analytics.toDate}.csv"`
+    );
+    res.send('\uFEFF' + lines.join('\n'));
+  } catch (err) {
+    res.status(500).json({ ok: false, error: (err as Error).message });
+  }
+});
+
+// Superadmin: Export Detailed Shift Logs (Clock-In / Clock-Out) as CSV for Date Range + optional Staff filter
+router.get('/kpi/shifts-export', requireSuperadmin, async (req, res) => {
+  try {
+    const from = typeof req.query.from === 'string' ? req.query.from.trim() : undefined;
+    const to = typeof req.query.to === 'string' ? req.query.to.trim() : undefined;
+    const days = Number(req.query.days || 30);
+    const staffId = typeof req.query.staffId === 'string' ? req.query.staffId.trim() : '';
+
+    const range = resolveKpiRange({ days, from, to });
+    const db = getDbPool();
+
+    const params: unknown[] = [range.rangeStartSql, range.rangeEndSql];
+    let staffWhere = '';
+    if (staffId) {
+      staffWhere = ' AND discord_id = ?';
+      params.push(staffId);
+    }
+
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT id, discord_id, staff_name, staff_role, citizenid, server_id, clock_in_at, clock_out_at,
+              CASE
+                WHEN clock_out_at IS NULL THEN GREATEST(duration_sec, TIMESTAMPDIFF(SECOND, clock_in_at, CURRENT_TIMESTAMP))
+                ELSE duration_sec
+              END AS live_duration_sec,
+              end_reason
+       FROM lumora_staff_shifts
+       WHERE clock_in_at >= ? AND clock_in_at <= ?${staffWhere}
+       ORDER BY clock_in_at DESC
+       LIMIT 5000`,
+      params
+    );
+
+    const headers = [
+      'Shift ID',
+      'Discord ID',
+      'Staff Name',
+      'Role',
+      'Clock-In (ISO)',
+      'Clock-Out (ISO)',
+      'Duration (Minutes)',
+      'Duration (Hours)',
+      'End Reason',
+    ];
+
+    const escapeCsv = (val: string | number | null) => {
+      const s = val === null ? '' : String(val);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+
+    const lines = [
+      headers.join(','),
+      ...rows.map((s) => {
+        const sec = Math.max(0, Number(s.live_duration_sec || 0));
+        return [
+          Number(s.id),
+          String(s.discord_id),
+          String(s.staff_name),
+          String(s.staff_role),
+          new Date(s.clock_in_at).toISOString(),
+          s.clock_out_at ? new Date(s.clock_out_at).toISOString() : 'Active',
+          Number((sec / 60).toFixed(1)),
+          Number((sec / 3600).toFixed(2)),
+          String(s.end_reason || 'active'),
+        ]
+          .map(escapeCsv)
+          .join(',');
+      }),
+    ];
+
+    const staffSuffix = staffId ? `-${staffId}` : '';
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="lumora-shift-logs-${range.fromDate}_to_${range.toDate}${staffSuffix}.csv"`
+    );
     res.send('\uFEFF' + lines.join('\n'));
   } catch (err) {
     res.status(500).json({ ok: false, error: (err as Error).message });

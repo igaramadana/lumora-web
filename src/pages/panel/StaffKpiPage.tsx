@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Activity,
   Award,
+  CalendarRange,
   Clock,
   Download,
+  Filter,
   RefreshCw,
+  Search,
   Settings2,
   ShieldCheck,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import {
   Area,
@@ -41,22 +45,72 @@ const PERIOD_OPTIONS = [
   { days: 90, label: '90 Days' },
 ];
 
+function toLocalIsoDate(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatShortDate(isoDate: string | undefined): string {
+  if (!isoDate) return '-';
+  const d = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return new Intl.DateTimeFormat('en-US', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(d);
+}
+
 export function StaffKpiPage() {
   const pushToast = useToastStore((s) => s.push);
   const kpiRootRef = useRef<HTMLDivElement>(null);
-  const [days, setDays] = useState(30);
+  const logsSectionRef = useRef<HTMLDivElement>(null);
+
+  const [rangeMode, setRangeMode] = useState<'preset' | 'custom'>('preset');
+  const [days, setDays] = useState(7);
+
+  // Default custom picker inputs to last 7 days
+  const [draftFrom, setDraftFrom] = useState(() => {
+    const now = new Date();
+    return toLocalIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6));
+  });
+  const [draftTo, setDraftTo] = useState(() => toLocalIsoDate(new Date()));
+  const [appliedFrom, setAppliedFrom] = useState('');
+  const [appliedTo, setAppliedTo] = useState('');
+
+  // Shift log table filters
+  const [selectedStaffId, setSelectedStaffId] = useState('all');
+  const [logSearch, setLogSearch] = useState('');
+
   const [data, setData] = useState<StaffKpiAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [showConfig, setShowConfig] = useState(false);
   const [configDraft, setConfigDraft] = useState<StaffKpiConfig | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
 
+  const queryParams = useMemo(() => {
+    const params = new URLSearchParams();
+    if (rangeMode === 'custom' && appliedFrom && appliedTo) {
+      params.set('from', appliedFrom);
+      params.set('to', appliedTo);
+    } else {
+      params.set('days', String(days));
+    }
+    return params.toString();
+  }, [rangeMode, appliedFrom, appliedTo, days]);
+
   const loadAnalytics = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiRequest<StaffKpiAnalyticsResponse>(`/api/staff/kpi?days=${days}`);
+      const res = await apiRequest<StaffKpiAnalyticsResponse>(`/api/staff/kpi?${queryParams}`);
       setData(res);
       setConfigDraft(res.config);
+      if (rangeMode === 'preset') {
+        setDraftFrom(res.fromDate);
+        setDraftTo(res.toDate);
+      }
     } catch (err) {
       pushToast({
         tone: 'error',
@@ -66,11 +120,79 @@ export function StaffKpiPage() {
     } finally {
       setLoading(false);
     }
-  }, [days, pushToast]);
+  }, [queryParams, rangeMode, pushToast]);
 
   useEffect(() => {
     void loadAnalytics();
   }, [loadAnalytics]);
+
+  const handleSelectPreset = (nextDays: number) => {
+    setRangeMode('preset');
+    setDays(nextDays);
+  };
+
+  const handleApplyCustomRange = (e: FormEvent) => {
+    e.preventDefault();
+    if (!draftFrom || !draftTo) {
+      pushToast({ tone: 'error', title: 'Select both Start Date and End Date' });
+      return;
+    }
+    let start = draftFrom;
+    let end = draftTo;
+    if (start > end) {
+      [start, end] = [end, start];
+      setDraftFrom(start);
+      setDraftTo(end);
+    }
+    setAppliedFrom(start);
+    setAppliedTo(end);
+    setRangeMode('custom');
+  };
+
+  const handleInspectStaffLogs = (discordId: string) => {
+    setSelectedStaffId(discordId);
+    logsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const filteredShifts = useMemo(() => {
+    const list = data?.recentShifts || [];
+    const q = logSearch.trim().toLowerCase();
+    return list.filter((s) => {
+      if (selectedStaffId !== 'all' && s.discordId !== selectedStaffId) return false;
+      if (!q) return true;
+      return `${s.staffName} ${s.staffRole} ${s.discordId || ''}`.toLowerCase().includes(q);
+    });
+  }, [data?.recentShifts, selectedStaffId, logSearch]);
+
+  const filteredShiftTotalSec = useMemo(
+    () => filteredShifts.reduce((acc, s) => acc + s.durationSec, 0),
+    [filteredShifts]
+  );
+
+  const staffFilterOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const s of data?.staff || []) {
+      map.set(s.discordId, s.staffName);
+    }
+    for (const sh of data?.recentShifts || []) {
+      if (sh.discordId && !map.has(sh.discordId)) {
+        map.set(sh.discordId, sh.staffName);
+      }
+    }
+    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+  }, [data?.staff, data?.recentShifts]);
+
+  const activeRangeLabel = data
+    ? `${formatShortDate(data.fromDate)} – ${formatShortDate(data.toDate)} (${data.periodDays}d)`
+    : `${days} Days`;
+
+  const shiftsExportHref = useMemo(() => {
+    const params = new URLSearchParams(queryParams);
+    if (selectedStaffId !== 'all') {
+      params.set('staffId', selectedStaffId);
+    }
+    return `/api/staff/kpi/shifts-export?${params.toString()}`;
+  }, [queryParams, selectedStaffId]);
 
   useGSAP(
     () => {
@@ -128,24 +250,6 @@ export function StaffKpiPage() {
       subtitle="Automatic Clock-In/Clock-Out telemetry from FiveM and weighted KPI scoring for Founders, Developers, and Head Admins."
       actions={
         <>
-          <div className="flex items-center rounded-full border border-white/12 bg-[#141414] p-1">
-            {PERIOD_OPTIONS.map((opt) => (
-              <button
-                key={opt.days}
-                type="button"
-                onClick={() => setDays(opt.days)}
-                className={cn(
-                  'cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors',
-                  days === opt.days
-                    ? 'bg-violet-500/25 text-white'
-                    : 'text-white/60 hover:text-white'
-                )}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
           <GlassButton
             type="button"
             onClick={() => setShowConfig((v) => !v)}
@@ -156,18 +260,81 @@ export function StaffKpiPage() {
           </GlassButton>
 
           <a
-            href={`/api/staff/kpi/export?days=${days}`}
+            href={`/api/staff/kpi/export?${queryParams}`}
             className="lumora-liquid-button px-4 py-2 text-xs"
           >
             <span className="relative z-10 inline-flex items-center gap-1.5">
               <Download className="h-3.5 w-3.5" />
-              Export CSV
+              Export KPI CSV
             </span>
           </a>
         </>
       }
     >
       <div ref={kpiRootRef} className="space-y-6">
+        {/* Date Range & Quick Period Filter Bar */}
+        <SpecularCard className="p-4">
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center rounded-full border border-white/12 bg-[#0B0B0F] p-1">
+                {PERIOD_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.days}
+                    type="button"
+                    onClick={() => handleSelectPreset(opt.days)}
+                    className={cn(
+                      'cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                      rangeMode === 'preset' && days === opt.days
+                        ? 'bg-violet-500/25 text-white'
+                        : 'text-white/60 hover:text-white'
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/25 bg-violet-500/10 px-3 py-1 font-mono text-[11px] text-violet-200">
+                <CalendarRange className="h-3.5 w-3.5" />
+                {activeRangeLabel}
+              </span>
+            </div>
+
+            <form
+              onSubmit={handleApplyCustomRange}
+              className="flex flex-wrap items-end gap-2.5"
+            >
+              <div>
+                <label htmlFor="kpi-from-date" className="block text-[11px] text-white/55">
+                  From Date
+                </label>
+                <input
+                  id="kpi-from-date"
+                  type="date"
+                  value={draftFrom}
+                  onChange={(e) => setDraftFrom(e.target.value)}
+                  className="mt-1 rounded-xl border border-white/12 bg-[#0B0B0F] px-3 py-1.5 font-mono text-xs text-white focus:border-violet-400/60 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label htmlFor="kpi-to-date" className="block text-[11px] text-white/55">
+                  To Date
+                </label>
+                <input
+                  id="kpi-to-date"
+                  type="date"
+                  value={draftTo}
+                  onChange={(e) => setDraftTo(e.target.value)}
+                  className="mt-1 rounded-xl border border-white/12 bg-[#0B0B0F] px-3 py-1.5 font-mono text-xs text-white focus:border-violet-400/60 focus:outline-none"
+                />
+              </div>
+              <GlassButton type="submit" className="px-3.5 py-2 text-xs">
+                <Filter className="h-3.5 w-3.5 text-violet-300" />
+                Apply Date Range
+              </GlassButton>
+            </form>
+          </div>
+        </SpecularCard>
         {showConfig && configDraft ? (
           <SpecularCard className="p-5">
             <form onSubmit={handleSaveConfig} className="space-y-4">
@@ -342,19 +509,21 @@ export function StaffKpiPage() {
 
           <SpecularCard className="kpi-card-stagger p-5">
             <div className="flex items-center justify-between text-xs text-white/60">
-              <span>Total Duty Hours ({days}d)</span>
+              <span>Total Duty Hours ({data?.periodDays ?? days}d)</span>
               <Clock className="h-4 w-4 text-violet-300" />
             </div>
             <p className="mt-3 font-mono text-2xl font-semibold tabular-nums text-white">
               {summary?.totalShiftHours ?? 0}
               <span className="text-sm font-normal text-white/45"> hrs</span>
             </p>
-            <p className="mt-1 text-xs text-white/55">Accumulated across all staff</p>
+            <p className="mt-1 text-xs text-white/55">
+              {data?.totalShiftsInRange ?? 0} total duty sessions logged
+            </p>
           </SpecularCard>
 
           <SpecularCard className="kpi-card-stagger p-5">
             <div className="flex items-center justify-between text-xs text-white/60">
-              <span>Reports Resolved ({days}d)</span>
+              <span>Reports Resolved ({data?.periodDays ?? days}d)</span>
               <ShieldCheck className="h-4 w-4 text-sky-400" />
             </div>
             <p className="mt-3 font-mono text-2xl font-semibold tabular-nums text-white">
@@ -463,10 +632,10 @@ export function StaffKpiPage() {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-base font-semibold text-white">
-                Staff KPI & Payroll Eligibility Breakdown ({days} Days)
+                Staff KPI & Payroll Eligibility Breakdown ({activeRangeLabel})
               </h2>
               <p className="mt-0.5 text-xs text-white/60">
-                Ranked by weighted duty hours, resolved tickets, and active day consistency.
+                Ranked by weighted duty hours, resolved tickets, and active day consistency. Click any staff member to inspect their exact Clock-In/Out logs below.
               </p>
             </div>
             <Activity className="h-4 w-4 text-violet-300" />
@@ -497,15 +666,25 @@ export function StaffKpiPage() {
                 ) : !data?.staff.length ? (
                   <tr>
                     <td colSpan={9} className="py-10 text-center text-white/50">
-                      No staff shift logs recorded within the last {days} days. Shifts log automatically when staff join FiveM.
+                      No staff shift logs recorded for {activeRangeLabel}. Shifts log automatically when staff join FiveM.
                     </td>
                   </tr>
                 ) : (
                   data.staff.map((row) => (
                     <tr key={row.discordId} className="text-white/85 hover:bg-white/[0.02]">
                       <td className="py-3.5 pr-4">
-                        <p className="font-semibold text-white">{row.staffName}</p>
-                        <p className="font-mono text-[11px] text-white/45">{row.discordId}</p>
+                        <button
+                          type="button"
+                          onClick={() => handleInspectStaffLogs(row.discordId)}
+                          className="cursor-pointer text-left group"
+                        >
+                          <p className="font-semibold text-white group-hover:text-violet-300 transition-colors">
+                            {row.staffName}
+                          </p>
+                          <p className="font-mono text-[11px] text-white/45">
+                            {row.discordId} · View logs
+                          </p>
+                        </button>
                       </td>
                       <td className="py-3.5 pr-4">
                         <RoleBadge role={row.staffRole} />
@@ -568,63 +747,142 @@ export function StaffKpiPage() {
           </div>
         </SpecularCard>
 
-        {/* Recent Shift Logs */}
-        <SpecularCard className="p-5">
-          <h2 className="text-base font-semibold text-white">Recent Automatic Clock-In / Clock-Out Logs</h2>
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-white/10 text-white/55">
-                  <th className="py-2.5 pr-4 font-medium">Staff Member</th>
-                  <th className="py-2.5 pr-4 font-medium">Role</th>
-                  <th className="py-2.5 pr-4 font-medium">Clock-In</th>
-                  <th className="py-2.5 pr-4 font-medium">Clock-Out</th>
-                  <th className="py-2.5 pr-4 font-medium">Duration</th>
-                  <th className="py-2.5 font-medium text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/8">
-                {(data?.recentShifts || []).map((s) => (
-                  <tr key={s.id} className="text-white/80">
-                    <td className="py-3 pr-4 font-medium text-white">{s.staffName}</td>
-                    <td className="py-3 pr-4">
-                      <RoleBadge role={s.staffRole} />
-                    </td>
-                    <td className="py-3 pr-4 font-mono">{formatDateTime(s.clockInAt)}</td>
-                    <td className="py-3 pr-4 font-mono">
-                      {s.clockOutAt ? formatDateTime(s.clockOutAt) : 'Active'}
-                    </td>
-                    <td className="py-3 pr-4 font-mono tabular-nums text-violet-200">
-                      {formatDuration(s.durationSec)}
-                    </td>
-                    <td className="py-3 text-right">
-                      {!s.clockOutAt ? (
-                        <button
-                          type="button"
-                          onClick={() => void handleForceCloseShift(s.id)}
-                          className="cursor-pointer rounded-full border border-rose-400/30 bg-rose-500/15 px-3 py-1 text-[11px] font-medium text-rose-200 hover:bg-rose-500/25"
-                        >
-                          Force Close
-                        </button>
-                      ) : (
-                        <span className="text-white/45">
-                          {s.endReason === 'server_left' ? 'Auto Out' : 'Manual'}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {!data?.recentShifts.length ? (
-                  <tr>
-                    <td colSpan={6} className="py-8 text-center text-white/50">
-                      No clock-in or clock-out records logged yet.
-                    </td>
-                  </tr>
+        {/* Shift Logs for Selected Date Range */}
+        <div ref={logsSectionRef}>
+          <SpecularCard className="p-5">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div>
+                <h2 className="text-base font-semibold text-white">
+                  Duty Clock-In / Clock-Out Logs ({activeRangeLabel})
+                </h2>
+                <p className="mt-0.5 text-xs text-white/60">
+                  Showing {filteredShifts.length} of {data?.totalShiftsInRange ?? 0} sessions · Total filtered duration:{' '}
+                  <span className="font-mono font-semibold text-violet-200">
+                    {formatDuration(filteredShiftTotalSec)}
+                  </span>
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div>
+                  <label htmlFor="shift-staff-filter" className="sr-only">
+                    Filter logs by staff member
+                  </label>
+                  <select
+                    id="shift-staff-filter"
+                    value={selectedStaffId}
+                    onChange={(e) => setSelectedStaffId(e.target.value)}
+                    className="rounded-xl border border-white/12 bg-[#0B0B0F] px-3 py-2 text-xs leading-4 text-white focus:border-violet-400/60 focus:outline-none"
+                  >
+                    <option value="all">All Staff Members</option>
+                    {staffFilterOptions.map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="relative">
+                  <label htmlFor="shift-log-search" className="sr-only">
+                    Search shift logs
+                  </label>
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-white/45"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="shift-log-search"
+                    type="search"
+                    value={logSearch}
+                    onChange={(e) => setLogSearch(e.target.value)}
+                    placeholder="Search staff or role..."
+                    className="rounded-xl border border-white/12 bg-[#0B0B0F] py-2 pr-3 pl-8 text-xs text-white placeholder:text-white/35 focus:border-violet-400/60 focus:outline-none"
+                  />
+                </div>
+
+                {selectedStaffId !== 'all' || logSearch ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedStaffId('all');
+                      setLogSearch('');
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-white/12 bg-white/5 px-2.5 py-2 text-xs text-white/75 hover:text-white"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    <span>Clear</span>
+                  </button>
                 ) : null}
-              </tbody>
-            </table>
-          </div>
-        </SpecularCard>
+
+                <a
+                  href={shiftsExportHref}
+                  className="glass-action px-3.5 py-2 text-xs font-medium"
+                >
+                  <span className="relative z-10 inline-flex items-center gap-1.5">
+                    <Download className="h-3.5 w-3.5 text-violet-300" />
+                    Export Logs CSV
+                  </span>
+                </a>
+              </div>
+            </div>
+
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 text-white/55">
+                    <th className="py-2.5 pr-4 font-medium">Staff Member</th>
+                    <th className="py-2.5 pr-4 font-medium">Role</th>
+                    <th className="py-2.5 pr-4 font-medium">Clock-In</th>
+                    <th className="py-2.5 pr-4 font-medium">Clock-Out</th>
+                    <th className="py-2.5 pr-4 font-medium">Duration</th>
+                    <th className="py-2.5 font-medium text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/8">
+                  {filteredShifts.map((s) => (
+                    <tr key={s.id} className="text-white/80 hover:bg-white/[0.02]">
+                      <td className="py-3 pr-4 font-medium text-white">{s.staffName}</td>
+                      <td className="py-3 pr-4">
+                        <RoleBadge role={s.staffRole} />
+                      </td>
+                      <td className="py-3 pr-4 font-mono">{formatDateTime(s.clockInAt)}</td>
+                      <td className="py-3 pr-4 font-mono">
+                        {s.clockOutAt ? formatDateTime(s.clockOutAt) : 'Active'}
+                      </td>
+                      <td className="py-3 pr-4 font-mono tabular-nums text-violet-200">
+                        {formatDuration(s.durationSec)}
+                      </td>
+                      <td className="py-3 text-right">
+                        {!s.clockOutAt ? (
+                          <button
+                            type="button"
+                            onClick={() => void handleForceCloseShift(s.id)}
+                            className="cursor-pointer rounded-full border border-rose-400/30 bg-rose-500/15 px-3 py-1 text-[11px] font-medium text-rose-200 hover:bg-rose-500/25"
+                          >
+                            Force Close
+                          </button>
+                        ) : (
+                          <span className="text-white/45">
+                            {s.endReason === 'server_left' ? 'Auto Out' : 'Manual'}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                  {!filteredShifts.length ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-white/50">
+                        No clock-in or clock-out records found for {activeRangeLabel}
+                        {selectedStaffId !== 'all' ? ' for the selected staff member' : ''}.
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+          </SpecularCard>
+        </div>
       </div>
     </PanelLayout>
   );
