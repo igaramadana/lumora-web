@@ -47,19 +47,23 @@ export function StaffLeaderboardPage() {
   const [roleFilter, setRoleFilter] = useState<'all' | StaffRole>('all');
   const [data, setData] = useState<StaffLeaderboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadLeaderboard = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await apiRequest<StaffLeaderboardResponse>(
         `/api/staff/leaderboard?days=${days}&sort=${sortBy}`
       );
       setData(res);
     } catch (err) {
+      const msg = (err as Error).message || 'Unknown error while loading Staff Leaderboard.';
+      setLoadError(msg);
       pushToast({
         tone: 'error',
         title: 'Failed to load Staff Leaderboard',
-        description: (err as Error).message,
+        description: msg,
       });
     } finally {
       setLoading(false);
@@ -141,6 +145,26 @@ export function StaffLeaderboardPage() {
       }
     >
       <div ref={rootRef} className="space-y-6">
+        {loadError ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
+          >
+            <span>
+              <strong className="font-semibold text-rose-100">Failed to load Staff Leaderboard:</strong>{' '}
+              {loadError}
+            </span>
+            <GlassButton
+              type="button"
+              onClick={() => void loadLeaderboard()}
+              className="px-3 py-1.5 text-xs"
+            >
+              <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
+              Retry
+            </GlassButton>
+          </div>
+        ) : null}
+
         {/* Summary Strip */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <SpecularCard className="p-4">

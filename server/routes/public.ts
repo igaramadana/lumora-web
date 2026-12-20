@@ -37,18 +37,34 @@ const proofUpload = multer({
   },
 });
 
+let cachedLandingCms: { value: LandingCmsData; expiresAt: number } | null = null;
+
+export function invalidateLandingCmsCache(): void {
+  cachedLandingCms = null;
+}
+
 export async function getLandingCms(): Promise<LandingCmsData> {
+  if (cachedLandingCms && cachedLandingCms.expiresAt > Date.now()) {
+    return cachedLandingCms.value;
+  }
   const db = getDbPool();
   const [rows] = await db.query<RowDataPacket[]>(
     'SELECT value_json FROM lumora_cms_settings WHERE setting_key = ? LIMIT 1',
     ['landing']
   );
-  if (!rows[0]?.value_json) return DEFAULT_LANDING_CMS;
-  try {
-    return { ...DEFAULT_LANDING_CMS, ...(JSON.parse(String(rows[0].value_json)) as Partial<LandingCmsData>) };
-  } catch {
-    return DEFAULT_LANDING_CMS;
+  let resolved = DEFAULT_LANDING_CMS;
+  if (rows[0]?.value_json) {
+    try {
+      resolved = {
+        ...DEFAULT_LANDING_CMS,
+        ...(JSON.parse(String(rows[0].value_json)) as Partial<LandingCmsData>),
+      };
+    } catch {
+      resolved = DEFAULT_LANDING_CMS;
+    }
   }
+  cachedLandingCms = { value: resolved, expiresAt: Date.now() + 30_000 };
+  return resolved;
 }
 
 router.get('/landing', async (_req, res) => {

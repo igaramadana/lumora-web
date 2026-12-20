@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { getDbPool } from '../db/pool.js';
 import { DEFAULT_LANDING_CMS } from '../db/migrate.js';
 import { requireCmsAccess, type AuthedRequest } from '../middleware/auth.js';
-import { getLandingCms } from './public.js';
+import { getLandingCms, invalidateLandingCmsCache } from './public.js';
 
 const router = Router();
 router.use(requireCmsAccess);
@@ -133,6 +133,7 @@ router.put('/landing', async (req: AuthedRequest, res) => {
       [JSON.stringify(parsed.data), updater]
     );
 
+    invalidateLandingCmsCache();
     res.json({ ok: true, cms: parsed.data });
   } catch (err) {
     res.status(500).json({ ok: false, error: (err as Error).message });
@@ -148,6 +149,7 @@ router.post('/landing/reset', async (req: AuthedRequest, res) => {
        ON DUPLICATE KEY UPDATE value_json = VALUES(value_json), updated_by = VALUES(updated_by)`,
       [JSON.stringify(DEFAULT_LANDING_CMS), req.user!.globalName || req.user!.username]
     );
+    invalidateLandingCmsCache();
     res.json({ ok: true, cms: DEFAULT_LANDING_CMS });
   } catch (err) {
     res.status(500).json({ ok: false, error: (err as Error).message });

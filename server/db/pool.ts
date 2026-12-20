@@ -1,7 +1,17 @@
 import mysql from 'mysql2/promise';
 import { env } from '../config/env.js';
 
-const DEFAULT_QUERY_TIMEOUT_MS = 20_000;
+const DEFAULT_QUERY_TIMEOUT_MS = 5_000;
+const MAX_TRANSIENT_RETRIES = 2;
+
+const RETRYABLE_CODES = new Set([
+  'PROTOCOL_SEQUENCE_TIMEOUT',
+  'PROTOCOL_CONNECTION_LOST',
+  'PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EPIPE',
+]);
 
 let pool: mysql.Pool | null = null;
 
@@ -13,20 +23,21 @@ function createHardenedPool(): mysql.Pool {
   const created = mysql.createPool({
     uri: env.mysqlUrl,
     waitForConnections: true,
-    connectionLimit: 12,
-    maxIdle: 4,
-    // Keep below MariaDB wait_timeout (120s) so idle sockets close cleanly before the server drops them
-    idleTimeout: 45_000,
+    connectionLimit: 8,
+    maxIdle: 2,
+    // Reap idle sockets quickly (10s) so intermediate cloud NAT/firewalls between
+    // Railway and remote MariaDB cannot silently drop an idle socket before reuse.
+    idleTimeout: 10_000,
     queueLimit: 0,
-    connectTimeout: 12_000,
+    connectTimeout: 6_000,
     enableKeepAlive: true,
-    keepAliveInitialDelay: 10_000,
+    keepAliveInitialDelay: 5_000,
     timezone: 'Z',
     dateStrings: false,
   });
 
-  // Ensure every string query gets a client-side timeout so a silently dropped NAT/TCP socket
-  // can never hang a request or deadlock the connection pool indefinitely.
+  // Ensure every query gets a fast client-side timeout and automatic retry on
+  // silently dropped TCP/NAT sockets so a single stale socket can never stall a request.
   const rawQuery = created.query.bind(created) as (
     sqlOrOptions: string | mysql.QueryOptions,
     values?: unknown
@@ -41,21 +52,23 @@ function createHardenedPool(): mysql.Pool {
         ? { sql: sqlOrOptions, timeout: DEFAULT_QUERY_TIMEOUT_MS }
         : { timeout: DEFAULT_QUERY_TIMEOUT_MS, ...sqlOrOptions };
 
-    try {
-      return values !== undefined ? await rawQuery(opts, values) : await rawQuery(opts);
-    } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (
-        code === 'PROTOCOL_SEQUENCE_TIMEOUT' ||
-        code === 'PROTOCOL_CONNECTION_LOST' ||
-        code === 'ECONNRESET' ||
-        code === 'ETIMEDOUT'
-      ) {
-        console.warn(`[lumora-db] Transient MySQL error (${code}), retrying query once...`);
+    let lastErr: unknown;
+    for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt++) {
+      try {
         return values !== undefined ? await rawQuery(opts, values) : await rawQuery(opts);
+      } catch (err) {
+        lastErr = err;
+        const code = (err as { code?: string })?.code;
+        if (code && RETRYABLE_CODES.has(code) && attempt < MAX_TRANSIENT_RETRIES) {
+          console.warn(
+            `[lumora-db] Transient MySQL error (${code}), retrying (${attempt + 1}/${MAX_TRANSIENT_RETRIES})...`
+          );
+          continue;
+        }
+        throw err;
       }
-      throw err;
     }
+    throw lastErr;
   };
 
   return created;

@@ -50,12 +50,16 @@ export interface KpiRangeOptions {
 
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-// Lightweight in-memory caches to avoid hammering remote MariaDB on every tab switch
+// Lightweight in-memory caches & in-flight deduplication to avoid hammering remote MariaDB
 let cachedKpiConfig: { value: KpiConfig; expiresAt: number } | null = null;
-let cachedIdMap: { value: Map<string, string>; expiresAt: number } | null = null;
+const cachedIdentifierMap = new Map<string, { discord: string | null; expiresAt: number }>();
 const cachedAnalytics = new Map<
   string,
   { value: Awaited<ReturnType<typeof computeStaffKpiAnalytics>>; expiresAt: number }
+>();
+const inFlightAnalytics = new Map<
+  string,
+  Promise<Awaited<ReturnType<typeof computeStaffKpiAnalytics>>>
 >();
 
 export function invalidateKpiCaches(): void {
@@ -86,21 +90,50 @@ export async function getKpiConfig(): Promise<KpiConfig> {
   return cfg;
 }
 
-async function getIdentifierToDiscordMap(): Promise<Map<string, string>> {
-  if (cachedIdMap && cachedIdMap.expiresAt > Date.now()) {
-    return cachedIdMap.value;
+/**
+ * Resolves only the specific non-discord player_id values referenced by staff reports/replies
+ * (typically 10-25 rows, <1 KB) instead of downloading the entire player_identifiers table.
+ */
+async function resolveIdentifiersToDiscord(rawIds: Iterable<string>): Promise<Map<string, string>> {
+  const now = Date.now();
+  const result = new Map<string, string>();
+  const missing: string[] = [];
+
+  for (const raw of rawIds) {
+    if (!raw || raw.startsWith('discord:') || /^\d{17,22}$/.test(raw)) continue;
+    const hit = cachedIdentifierMap.get(raw);
+    if (hit && hit.expiresAt > now) {
+      if (hit.discord) result.set(raw, hit.discord);
+    } else {
+      missing.push(raw);
+    }
   }
-  const db = getDbPool();
-  const [idMapRows] = await db.query<RowDataPacket[]>(
-    'SELECT player_id, discord FROM player_identifiers WHERE discord IS NOT NULL'
-  );
-  const map = new Map<string, string>();
-  for (const r of idMapRows) {
-    const clean = String(r.discord).replace(/^discord:/, '');
-    if (clean) map.set(String(r.player_id), clean);
+
+  if (missing.length > 0) {
+    const db = getDbPool();
+    const placeholders = missing.map(() => '?').join(',');
+    const [rows] = await db.query<RowDataPacket[]>(
+      `SELECT player_id, discord FROM player_identifiers WHERE player_id IN (${placeholders}) AND discord IS NOT NULL`,
+      missing
+    );
+    const found = new Set<string>();
+    for (const r of rows) {
+      const pid = String(r.player_id);
+      const clean = String(r.discord).replace(/^discord:/, '');
+      if (clean) {
+        found.add(pid);
+        result.set(pid, clean);
+        cachedIdentifierMap.set(pid, { discord: clean, expiresAt: now + 15 * 60_000 });
+      }
+    }
+    for (const pid of missing) {
+      if (!found.has(pid)) {
+        cachedIdentifierMap.set(pid, { discord: null, expiresAt: now + 5 * 60_000 });
+      }
+    }
   }
-  cachedIdMap = { value: map, expiresAt: Date.now() + 5 * 60_000 };
-  return map;
+
+  return result;
 }
 
 function toDateString(d: Date): string {
@@ -168,18 +201,11 @@ async function computeStaffKpiAnalytics(range: ReturnType<typeof resolveKpiRange
   const { fromDate, toDate, rangeStartSql, rangeEndSql, periodDays, isCustomRange } = range;
 
   const db = getDbPool();
-  const [config, identifierToDiscord] = await Promise.all([
+
+  // Execute compact SQL-aggregated queries (each returns <1-30 KB instead of raw multi-thousand row dumps)
+  // in parallel across at most 2-3 queries so cross-region network transfer stays minimal.
+  const [config, [rawShifts], [reportStaffRows], [reportDayRows], [replyRows]] = await Promise.all([
     getKpiConfig(),
-    getIdentifierToDiscordMap(),
-  ]);
-
-  const periodFactor = periodDays / 7;
-  const targetPeriodHours = Math.max(1, config.targetWeeklyHours * periodFactor);
-  const targetPeriodReports = Math.max(1, config.targetWeeklyReports * periodFactor);
-  const targetActiveDays = Math.max(1, Math.min(periodDays, Math.round(5 * periodFactor)));
-
-  // Only 3 lean queries total (instead of 8+ concurrent queries) to keep remote MariaDB latency fast & reliable
-  const [[rawShifts], [reportRows], [replyRows]] = await Promise.all([
     db.query<RowDataPacket[]>(
       `SELECT id, discord_id, staff_name, staff_role, citizenid, server_id, clock_in_at, clock_out_at,
               DATE_FORMAT(clock_in_at, '%Y-%m-%d') AS clock_in_day,
@@ -194,12 +220,37 @@ async function computeStaffKpiAnalytics(range: ReturnType<typeof resolveKpiRange
       [rangeStartSql, rangeEndSql]
     ),
     db.query<RowDataPacket[]>(
-      `SELECT id, claimed_by, status, created_at, resolved_at,
-              DATE_FORMAT(resolved_at, '%Y-%m-%d') AS resolved_day
+      `SELECT
+         claimed_by,
+         COUNT(*) AS claimed_cnt,
+         SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END) AS resolved_cnt,
+         SUM(
+           CASE
+             WHEN status = 'resolved' AND created_at IS NOT NULL AND resolved_at IS NOT NULL
+                  AND TIMESTAMPDIFF(SECOND, created_at, resolved_at) BETWEEN 0 AND 604800
+             THEN TIMESTAMPDIFF(SECOND, created_at, resolved_at)
+             ELSE 0
+           END
+         ) AS resolve_sec_sum,
+         SUM(
+           CASE
+             WHEN status = 'resolved' AND created_at IS NOT NULL AND resolved_at IS NOT NULL
+                  AND TIMESTAMPDIFF(SECOND, created_at, resolved_at) BETWEEN 0 AND 604800
+             THEN 1
+             ELSE 0
+           END
+         ) AS resolve_samples
        FROM reports
-       WHERE (updated_at >= ? AND updated_at <= ? AND claimed_by IS NOT NULL)
-          OR (status = 'resolved' AND resolved_at >= ? AND resolved_at <= ?)`,
-      [rangeStartSql, rangeEndSql, rangeStartSql, rangeEndSql]
+       WHERE updated_at >= ? AND updated_at <= ? AND claimed_by IS NOT NULL
+       GROUP BY claimed_by`,
+      [rangeStartSql, rangeEndSql]
+    ),
+    db.query<RowDataPacket[]>(
+      `SELECT DATE_FORMAT(resolved_at, '%Y-%m-%d') AS resolved_day, COUNT(*) AS cnt
+       FROM reports
+       WHERE status = 'resolved' AND resolved_at >= ? AND resolved_at <= ?
+       GROUP BY resolved_day`,
+      [rangeStartSql, rangeEndSql]
     ),
     db.query<RowDataPacket[]>(
       `SELECT sender_id, COUNT(*) AS cnt
@@ -210,6 +261,20 @@ async function computeStaffKpiAnalytics(range: ReturnType<typeof resolveKpiRange
       [rangeStartSql, rangeEndSql]
     ),
   ]);
+
+  const rawIdentifiersToResolve = new Set<string>();
+  for (const r of reportStaffRows) {
+    if (r.claimed_by) rawIdentifiersToResolve.add(String(r.claimed_by));
+  }
+  for (const r of replyRows) {
+    if (r.sender_id) rawIdentifiersToResolve.add(String(r.sender_id));
+  }
+  const identifierToDiscord = await resolveIdentifiersToDiscord(rawIdentifiersToResolve);
+
+  const periodFactor = periodDays / 7;
+  const targetPeriodHours = Math.max(1, config.targetWeeklyHours * periodFactor);
+  const targetPeriodReports = Math.max(1, config.targetWeeklyReports * periodFactor);
+  const targetActiveDays = Math.max(1, Math.min(periodDays, Math.round(5 * periodFactor)));
 
   // 1. Aggregate shifts per staff and per day in memory from the single shifts query
   const staffAggMap = new Map<
@@ -266,21 +331,12 @@ async function computeStaffKpiAnalytics(range: ReturnType<typeof resolveKpiRange
     staffOnDay.add(discordId);
   }
 
-  // 2. Aggregate reports per staff and resolved counts per day
+  // 2. Map SQL-aggregated reports per staff and resolved counts per day
   const reportStats = new Map<
     string,
     { claimed: number; resolved: number; resolveMinutesTotal: number; resolveSamples: number }
   >();
-  const reportByDay = new Map<string, number>();
-
-  for (const r of reportRows) {
-    if (r.status === 'resolved' && r.resolved_day) {
-      const dayKey = String(r.resolved_day);
-      if (dayKey >= fromDate && dayKey <= toDate) {
-        reportByDay.set(dayKey, (reportByDay.get(dayKey) || 0) + 1);
-      }
-    }
-
+  for (const r of reportStaffRows) {
     if (!r.claimed_by) continue;
     const rawClaimer = String(r.claimed_by);
     const discordKey = rawClaimer.startsWith('discord:')
@@ -293,19 +349,20 @@ async function computeStaffKpiAnalytics(range: ReturnType<typeof resolveKpiRange
       resolveMinutesTotal: 0,
       resolveSamples: 0,
     };
-    bucket.claimed += 1;
-    if (r.status === 'resolved') {
-      bucket.resolved += 1;
-      if (r.created_at && r.resolved_at) {
-        const diffMin =
-          (new Date(r.resolved_at).getTime() - new Date(r.created_at).getTime()) / 60000;
-        if (diffMin >= 0 && diffMin < 10080) {
-          bucket.resolveMinutesTotal += diffMin;
-          bucket.resolveSamples += 1;
-        }
-      }
-    }
+    bucket.claimed += Number(r.claimed_cnt || 0);
+    bucket.resolved += Number(r.resolved_cnt || 0);
+    bucket.resolveMinutesTotal += Number(r.resolve_sec_sum || 0) / 60;
+    bucket.resolveSamples += Number(r.resolve_samples || 0);
     reportStats.set(discordKey, bucket);
+  }
+
+  const reportByDay = new Map<string, number>();
+  for (const r of reportDayRows) {
+    if (!r.resolved_day) continue;
+    const dayKey = String(r.resolved_day);
+    if (dayKey >= fromDate && dayKey <= toDate) {
+      reportByDay.set(dayKey, Number(r.cnt || 0));
+    }
   }
 
   // 3. Admin reply counts per staff
@@ -447,11 +504,24 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
     return cached.value;
   }
 
-  const result = await computeStaffKpiAnalytics(range);
-  cachedAnalytics.set(cacheKey, { value: result, expiresAt: Date.now() + 10_000 });
-  if (cachedAnalytics.size > 30) {
-    const oldestKey = cachedAnalytics.keys().next().value;
-    if (oldestKey) cachedAnalytics.delete(oldestKey);
+  const existing = inFlightAnalytics.get(cacheKey);
+  if (existing) {
+    return existing;
   }
-  return result;
+
+  const pending = computeStaffKpiAnalytics(range)
+    .then((result) => {
+      cachedAnalytics.set(cacheKey, { value: result, expiresAt: Date.now() + 30_000 });
+      if (cachedAnalytics.size > 30) {
+        const oldestKey = cachedAnalytics.keys().next().value;
+        if (oldestKey) cachedAnalytics.delete(oldestKey);
+      }
+      return result;
+    })
+    .finally(() => {
+      inFlightAnalytics.delete(cacheKey);
+    });
+
+  inFlightAnalytics.set(cacheKey, pending);
+  return pending;
 }
