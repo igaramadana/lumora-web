@@ -26,7 +26,7 @@ import { gsap, ScrollTrigger, useGSAP } from '../lib/gsap';
 import { cn } from '../lib/cn';
 import type { DonationVehicle } from '../types/lumora';
 
-const CATEGORIES = ['all', 'super', 'sports', 'jdm', 'suv', 'sedan', 'motorcycle', 'exclusive'];
+const CATEGORIES = ['all', 'class_c', 'class_b', 'class_a', 'class_s', 'limited', 'motorcycle'];
 
 export function DonationPage() {
   const [searchParams, setSearchParams] = useSearchParams();

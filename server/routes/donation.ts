@@ -10,7 +10,7 @@ router.use(requireCmsAccess);
 const vehicleSchema = z.object({
   name: z.string().trim().min(2, 'Vehicle name must be at least 2 characters').max(120),
   spawnCode: z.string().trim().min(2, 'Spawn code is required').max(64),
-  category: z.enum(['super', 'sports', 'jdm', 'suv', 'sedan', 'motorcycle', 'exclusive']),
+  category: z.enum(['class_c', 'class_b', 'class_a', 'class_s', 'limited', 'motorcycle']),
   priceIdr: z.coerce.number().int().min(0).max(500000000),
   stock: z.union([z.coerce.number().int().min(0).max(10000), z.null()]).optional().default(null),
   imageUrl: z.string().trim().max(512).optional().nullable(),

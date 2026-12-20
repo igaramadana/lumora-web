@@ -66,8 +66,29 @@ app.use('/api/ideas', ideasRoutes);
 // Serve built frontend in production
 const distDir = path.resolve(process.cwd(), 'dist');
 if (env.isProd && fs.existsSync(distDir)) {
-  app.use(express.static(distDir));
-  app.get('/{*splat}', (_req, res) => {
+  app.use(
+    '/assets',
+    express.static(path.join(distDir, 'assets'), {
+      immutable: true,
+      maxAge: '1y',
+      fallthrough: false,
+    })
+  );
+  app.use(
+    express.static(distDir, {
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        }
+      },
+    })
+  );
+  app.get('/{*splat}', (req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/assets/')) {
+      next();
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     res.sendFile(path.join(distDir, 'index.html'));
   });
 }

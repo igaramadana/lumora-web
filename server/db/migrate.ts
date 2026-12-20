@@ -272,7 +272,7 @@ export async function runMigrations(): Promise<void> {
       \`id\` INT AUTO_INCREMENT PRIMARY KEY,
       \`name\` VARCHAR(120) NOT NULL,
       \`spawn_code\` VARCHAR(64) NOT NULL,
-      \`category\` ENUM('super', 'sports', 'jdm', 'suv', 'sedan', 'motorcycle', 'exclusive') NOT NULL DEFAULT 'sports',
+      \`category\` ENUM('class_c', 'class_b', 'class_a', 'class_s', 'limited', 'motorcycle') NOT NULL DEFAULT 'class_a',
       \`price_idr\` INT UNSIGNED NOT NULL DEFAULT 0,
       \`stock\` INT DEFAULT NULL,
       \`image_url\` VARCHAR(512) DEFAULT NULL,
@@ -285,6 +285,24 @@ export async function runMigrations(): Promise<void> {
       INDEX \`idx_vehicle_cat\` (\`category\`),
       INDEX \`idx_vehicle_active\` (\`is_active\`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`,
+
+    `ALTER TABLE \`lumora_donation_vehicles\`
+      MODIFY COLUMN \`category\` ENUM('super', 'sports', 'jdm', 'suv', 'sedan', 'exclusive', 'class_c', 'class_b', 'class_a', 'class_s', 'limited', 'motorcycle') NOT NULL DEFAULT 'class_a'`,
+
+    `UPDATE \`lumora_donation_vehicles\`
+      SET \`category\` = CASE \`category\`
+        WHEN 'super' THEN 'class_s'
+        WHEN 'sports' THEN 'class_a'
+        WHEN 'jdm' THEN 'class_a'
+        WHEN 'suv' THEN 'class_b'
+        WHEN 'sedan' THEN 'class_c'
+        WHEN 'exclusive' THEN 'limited'
+        ELSE \`category\`
+      END
+      WHERE \`category\` IN ('super', 'sports', 'jdm', 'suv', 'sedan', 'exclusive')`,
+
+    `ALTER TABLE \`lumora_donation_vehicles\`
+      MODIFY COLUMN \`category\` ENUM('class_c', 'class_b', 'class_a', 'class_s', 'limited', 'motorcycle') NOT NULL DEFAULT 'class_a'`,
 
     `CREATE TABLE IF NOT EXISTS \`lumora_donation_orders\` (
       \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,

@@ -43,7 +43,7 @@ const EMPTY_FORM: VehicleFormState = {
   id: null,
   name: '',
   spawnCode: '',
-  category: 'sports',
+  category: 'class_a',
   priceIdr: 150000,
   stock: '',
   imageUrl: '',
@@ -553,13 +553,12 @@ export function DonationAdminPage() {
                     }
                     className={inputCls}
                   >
-                    <option value="super">Super</option>
-                    <option value="sports">Sports</option>
-                    <option value="jdm">JDM</option>
-                    <option value="suv">SUV</option>
-                    <option value="sedan">Sedan</option>
+                    <option value="class_c">Class C</option>
+                    <option value="class_b">Class B</option>
+                    <option value="class_a">Class A</option>
+                    <option value="class_s">Class S</option>
+                    <option value="limited">Limited</option>
                     <option value="motorcycle">Motorcycle</option>
-                    <option value="exclusive">Exclusive</option>
                   </select>
                 </div>
                 <div>

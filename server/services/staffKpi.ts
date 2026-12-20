@@ -141,45 +141,105 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
   const targetPeriodReports = Math.max(1, config.targetWeeklyReports * periodFactor);
   const targetActiveDays = Math.max(1, Math.min(periodDays, Math.round(5 * periodFactor)));
 
-  // 1. Shift aggregates per staff within [rangeStartSql, rangeEndSql]
-  const [shiftRows] = await db.query<RowDataPacket[]>(
-    `SELECT
-       discord_id,
-       SUBSTRING_INDEX(GROUP_CONCAT(staff_name ORDER BY clock_in_at DESC SEPARATOR '||'), '||', 1) AS staff_name,
-       SUBSTRING_INDEX(GROUP_CONCAT(staff_role ORDER BY clock_in_at DESC SEPARATOR '||'), '||', 1) AS staff_role,
-       SUM(
-         CASE
-           WHEN clock_out_at IS NULL THEN GREATEST(duration_sec, TIMESTAMPDIFF(SECOND, clock_in_at, CURRENT_TIMESTAMP))
-           ELSE duration_sec
-         END
-       ) AS total_sec,
-       COUNT(*) AS shift_count,
-       COUNT(DISTINCT DATE(clock_in_at)) AS active_days,
-       MAX(CASE WHEN clock_out_at IS NULL THEN clock_in_at ELSE NULL END) AS active_started_at
-     FROM lumora_staff_shifts
-     WHERE clock_in_at >= ? AND clock_in_at <= ?
-     GROUP BY discord_id`,
-    [rangeStartSql, rangeEndSql]
-  );
+  // Run independent read queries in parallel for fast response times
+  const [
+    [shiftRows],
+    [idMapRows],
+    [reportRows],
+    [replyRows],
+    [dailyShiftRows],
+    [dailyReportRows],
+    [shiftCountRows],
+    [recentShifts],
+  ] = await Promise.all([
+    db.query<RowDataPacket[]>(
+      `SELECT
+         discord_id,
+         SUBSTRING_INDEX(GROUP_CONCAT(staff_name ORDER BY clock_in_at DESC SEPARATOR '||'), '||', 1) AS staff_name,
+         SUBSTRING_INDEX(GROUP_CONCAT(staff_role ORDER BY clock_in_at DESC SEPARATOR '||'), '||', 1) AS staff_role,
+         SUM(
+           CASE
+             WHEN clock_out_at IS NULL THEN GREATEST(duration_sec, TIMESTAMPDIFF(SECOND, clock_in_at, CURRENT_TIMESTAMP))
+             ELSE duration_sec
+           END
+         ) AS total_sec,
+         COUNT(*) AS shift_count,
+         COUNT(DISTINCT DATE(clock_in_at)) AS active_days,
+         MAX(CASE WHEN clock_out_at IS NULL THEN clock_in_at ELSE NULL END) AS active_started_at
+       FROM lumora_staff_shifts
+       WHERE clock_in_at >= ? AND clock_in_at <= ?
+       GROUP BY discord_id`,
+      [rangeStartSql, rangeEndSql]
+    ),
+    db.query<RowDataPacket[]>(
+      'SELECT player_id, discord FROM player_identifiers WHERE discord IS NOT NULL'
+    ),
+    db.query<RowDataPacket[]>(
+      `SELECT id, claimed_by, claimed_by_name, status, created_at, resolved_at
+       FROM reports
+       WHERE updated_at >= ? AND updated_at <= ?
+         AND claimed_by IS NOT NULL`,
+      [rangeStartSql, rangeEndSql]
+    ),
+    db.query<RowDataPacket[]>(
+      `SELECT sender_id, COUNT(*) AS cnt
+       FROM report_messages
+       WHERE sender_type = 'admin'
+         AND created_at >= ? AND created_at <= ?
+       GROUP BY sender_id`,
+      [rangeStartSql, rangeEndSql]
+    ),
+    db.query<RowDataPacket[]>(
+      `SELECT
+         DATE_FORMAT(clock_in_at, '%Y-%m-%d') AS day,
+         ROUND(SUM(
+           CASE
+             WHEN clock_out_at IS NULL THEN GREATEST(duration_sec, TIMESTAMPDIFF(SECOND, clock_in_at, CURRENT_TIMESTAMP))
+             ELSE duration_sec
+           END
+         ) / 3600, 2) AS shift_hours,
+         COUNT(DISTINCT discord_id) AS active_staff
+       FROM lumora_staff_shifts
+       WHERE clock_in_at >= ? AND clock_in_at <= ?
+       GROUP BY DATE_FORMAT(clock_in_at, '%Y-%m-%d')
+       ORDER BY day ASC`,
+      [rangeStartSql, rangeEndSql]
+    ),
+    db.query<RowDataPacket[]>(
+      `SELECT
+         DATE_FORMAT(resolved_at, '%Y-%m-%d') AS day,
+         COUNT(*) AS resolved_count
+       FROM reports
+       WHERE status = 'resolved'
+         AND resolved_at >= ? AND resolved_at <= ?
+       GROUP BY DATE_FORMAT(resolved_at, '%Y-%m-%d')`,
+      [rangeStartSql, rangeEndSql]
+    ),
+    db.query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS cnt FROM lumora_staff_shifts WHERE clock_in_at >= ? AND clock_in_at <= ?`,
+      [rangeStartSql, rangeEndSql]
+    ),
+    db.query<RowDataPacket[]>(
+      `SELECT id, discord_id, staff_name, staff_role, citizenid, server_id, clock_in_at, clock_out_at,
+              CASE
+                WHEN clock_out_at IS NULL THEN GREATEST(duration_sec, TIMESTAMPDIFF(SECOND, clock_in_at, CURRENT_TIMESTAMP))
+                ELSE duration_sec
+              END AS live_duration_sec,
+              end_reason
+       FROM lumora_staff_shifts
+       WHERE clock_in_at >= ? AND clock_in_at <= ?
+       ORDER BY clock_in_at DESC
+       LIMIT 500`,
+      [rangeStartSql, rangeEndSql]
+    ),
+  ]);
 
-  // 2. Map player_identifiers (citizenid -> discord_id) so in-game claims & web claims match the same staff
-  const [idMapRows] = await db.query<RowDataPacket[]>(
-    'SELECT player_id, discord FROM player_identifiers WHERE discord IS NOT NULL'
-  );
+  // Map player_identifiers (citizenid -> discord_id) so in-game claims & web claims match the same staff
   const identifierToDiscord = new Map<string, string>();
   for (const r of idMapRows) {
     const clean = String(r.discord).replace(/^discord:/, '');
     if (clean) identifierToDiscord.set(String(r.player_id), clean);
   }
-
-  // 3. Reports claimed/resolved in period
-  const [reportRows] = await db.query<RowDataPacket[]>(
-    `SELECT id, claimed_by, claimed_by_name, status, created_at, resolved_at
-     FROM reports
-     WHERE updated_at >= ? AND updated_at <= ?
-       AND claimed_by IS NOT NULL`,
-    [rangeStartSql, rangeEndSql]
-  );
 
   const reportStats = new Map<
     string,
@@ -213,15 +273,6 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
     reportStats.set(discordKey, bucket);
   }
 
-  // 4. Web replies count per staff
-  const [replyRows] = await db.query<RowDataPacket[]>(
-    `SELECT sender_id, COUNT(*) AS cnt
-     FROM report_messages
-     WHERE sender_type = 'admin'
-       AND created_at >= ? AND created_at <= ?
-     GROUP BY sender_id`,
-    [rangeStartSql, rangeEndSql]
-  );
   const replyMap = new Map<string, number>();
   for (const r of replyRows) {
     const rawSender = String(r.sender_id);
@@ -295,35 +346,6 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
 
   staffList.sort((a, b) => b.kpiScore - a.kpiScore || b.totalShiftSec - a.totalShiftSec);
 
-  // 5. Daily activity trend chart across [fromDate..toDate]
-  const [dailyShiftRows] = await db.query<RowDataPacket[]>(
-    `SELECT
-       DATE_FORMAT(clock_in_at, '%Y-%m-%d') AS day,
-       ROUND(SUM(
-         CASE
-           WHEN clock_out_at IS NULL THEN GREATEST(duration_sec, TIMESTAMPDIFF(SECOND, clock_in_at, CURRENT_TIMESTAMP))
-           ELSE duration_sec
-         END
-       ) / 3600, 2) AS shift_hours,
-       COUNT(DISTINCT discord_id) AS active_staff
-     FROM lumora_staff_shifts
-     WHERE clock_in_at >= ? AND clock_in_at <= ?
-     GROUP BY DATE_FORMAT(clock_in_at, '%Y-%m-%d')
-     ORDER BY day ASC`,
-    [rangeStartSql, rangeEndSql]
-  );
-
-  const [dailyReportRows] = await db.query<RowDataPacket[]>(
-    `SELECT
-       DATE_FORMAT(resolved_at, '%Y-%m-%d') AS day,
-       COUNT(*) AS resolved_count
-     FROM reports
-     WHERE status = 'resolved'
-       AND resolved_at >= ? AND resolved_at <= ?
-     GROUP BY DATE_FORMAT(resolved_at, '%Y-%m-%d')`,
-    [rangeStartSql, rangeEndSql]
-  );
-
   const reportByDay = new Map<string, number>();
   for (const r of dailyReportRows) {
     reportByDay.set(String(r.day), Number(r.resolved_count || 0));
@@ -350,26 +372,7 @@ export async function buildStaffKpiAnalytics(input: number | KpiRangeOptions) {
     }
   }
 
-  // 6. Shift logs strictly within the selected date range (up to 500 entries)
-  const [shiftCountRows] = await db.query<RowDataPacket[]>(
-    `SELECT COUNT(*) AS cnt FROM lumora_staff_shifts WHERE clock_in_at >= ? AND clock_in_at <= ?`,
-    [rangeStartSql, rangeEndSql]
-  );
   const totalShiftsInRange = Number(shiftCountRows[0]?.cnt || 0);
-
-  const [recentShifts] = await db.query<RowDataPacket[]>(
-    `SELECT id, discord_id, staff_name, staff_role, citizenid, server_id, clock_in_at, clock_out_at,
-            CASE
-              WHEN clock_out_at IS NULL THEN GREATEST(duration_sec, TIMESTAMPDIFF(SECOND, clock_in_at, CURRENT_TIMESTAMP))
-              ELSE duration_sec
-            END AS live_duration_sec,
-            end_reason
-     FROM lumora_staff_shifts
-     WHERE clock_in_at >= ? AND clock_in_at <= ?
-     ORDER BY clock_in_at DESC
-     LIMIT 500`,
-    [rangeStartSql, rangeEndSql]
-  );
 
   const totalHoursAll = Number(
     staffList.reduce((acc, s) => acc + s.totalShiftHours, 0).toFixed(2)

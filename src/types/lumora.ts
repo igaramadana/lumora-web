@@ -104,7 +104,7 @@ export interface DonationVehicle {
   id: number;
   name: string;
   spawnCode?: string;
-  category: 'super' | 'sports' | 'jdm' | 'suv' | 'sedan' | 'motorcycle' | 'exclusive';
+  category: 'class_c' | 'class_b' | 'class_a' | 'class_s' | 'limited' | 'motorcycle';
   priceIdr: number;
   stock: number | null;
   imageUrl: string | null;

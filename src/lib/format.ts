@@ -52,13 +52,12 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
 
 export const VEHICLE_CATEGORY_LABELS: Record<string, string> = {
   all: 'All Categories',
-  super: 'Super',
-  sports: 'Sports',
-  jdm: 'JDM',
-  suv: 'SUV',
-  sedan: 'Sedan',
+  class_c: 'Class C',
+  class_b: 'Class B',
+  class_a: 'Class A',
+  class_s: 'Class S',
+  limited: 'Limited',
   motorcycle: 'Motorcycle',
-  exclusive: 'Exclusive',
 };
 
 export const REPORT_CATEGORY_LABELS: Record<string, string> = {
